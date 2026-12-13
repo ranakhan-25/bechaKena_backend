@@ -45,7 +45,14 @@ export class AuthService {
     if (user.businessId) out.shopId = user.businessId;
     if (user.role === Role.SHOPKEEPER) {
       const b = await this.businesses.findOne({ where: { ownerId: user.id } });
-      if (b) { out.shopId = b.id; out.business = { name: b.name, category: b.category, ownerName: b.ownerName, phone: b.phone, location: b.location, imageUrl: b.imageUrl, videoUrl: b.videoUrl, videoName: b.videoName }; }
+      if (b) {
+        out.shopId = b.id;
+        out.business = { name: b.name, category: b.category, ownerName: b.ownerName, phone: b.phone, location: b.location, imageUrl: b.imageUrl, videoUrl: b.videoUrl, videoName: b.videoName };
+        // Profile photo is optional at registration, business photo is
+        // required — without a profile photo the navbar avatar falls
+        // back to the business photo instead of the name initial.
+        if (!out.imageUrl) out.imageUrl = b.imageUrl ?? null;
+      }
     }
     if (user.role === Role.EMPLOYEE) {
       const j = await this.joins.findOne({ where: { employeeId: user.id }, order: [["createdAt", "DESC"]] });

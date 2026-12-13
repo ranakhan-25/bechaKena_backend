@@ -17,7 +17,15 @@ async function bootstrap(): Promise<void> {
   app.use(helmet());
   app.use(cookieParser());
   // Uploaded files (profile/business image+video). Production: object storage/CDN.
-  app.use('/uploads', (await import('express')).static(join(process.cwd(), config.get('UPLOAD_DIR', { infer: true }))));
+  // CORP must allow cross-origin here: helmet defaults to same-origin,
+  // which blocks the frontend (different origin/port) from loading
+  // profile/business images in <img> tags.
+  app.use(
+    '/uploads',
+    (await import('express')).static(join(process.cwd(), config.get('UPLOAD_DIR', { infer: true })), {
+      setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'),
+    }),
+  );
   app.enableCors({
     origin: config
       .get('CORS_ORIGINS', { infer: true })
