@@ -119,3 +119,49 @@ Other scripts: `pnpm run build`, `pnpm run start`, `pnpm test`,
 NestJS 12, TypeScript 6, Sequelize 6 + sequelize-typescript + PostgreSQL,
 Passport JWT, class-validator, Swagger/OpenAPI (development only).
 API base path: `/api/v1`. Package manager: pnpm.
+
+## Authentication API (httpOnly cookie)
+
+Tokens are ONLY in httpOnly cookies (`access_token` 15m, `refresh_token`
+30d, rotated + hashed in DB, revoked on logout) — never in response
+bodies or localStorage. Base: `/api/v1`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/auth/register` | multipart; CUSTOMER/SHOPKEEPER/EMPLOYEE/ADMIN; business fields + required `businessImage` for SHOPKEEPER; employee -> OTP to business contact, then owner approval |
+| POST | `/auth/login` | identifier (email/phone) + password + role |
+| POST | `/auth/otp/send` | LOGIN OTP / employee register resend |
+| POST | `/auth/otp/verify` | LOGIN sets cookies; employee REGISTER -> approval pending |
+| POST | `/auth/forgot-password` | OTP to email/phone |
+| POST | `/auth/reset-password` | OTP + new password; revokes refresh tokens |
+| GET | `/auth/me` | session user from cookie |
+| POST | `/auth/refresh` | rotate refresh cookie |
+| POST | `/auth/logout` | revoke + clear cookies |
+| GET | `/auth/google?role=` | Google OAuth 2.0 consent redirect (no Firebase) |
+| GET | `/auth/google/callback` | sets cookies, redirects to `FRONTEND_URL/dashboard` |
+| GET | `/employees/join-requests` | owner only, own business |
+| POST | `/employees/join-requests/:id/approve` / `reject` | owner only |
+| GET | `/notifications` | own notifications |
+| PATCH | `/notifications/:id/read` | mark own notification read |
+
+Identity uniqueness is per role: unique(email, role), unique(phone, role).
+Admin registration: production requires `ADMIN_REGISTER_SECRET`
+(sent as `adminSecret`); `ALLOW_ADMIN_REGISTER=true` is local-check only.
+Google: set `GOOGLE_CLIENT_ID/SECRET/CALLBACK_URL`; unset -> honest
+redirect to frontend login with `error=google_not_configured`.
+OTP: hashed, expiry/attempts/cooldown from env; email via `MAIL_*`,
+SMS via `SMS_*` when a provider is chosen; development logs the code
+to the server console only (never in a response).
+
+### Database migration
+
+```powershell
+Copy-Item .env.example .env   # fill DB_*, JWT_*, FRONTEND_URL, Google
+pnpm install
+pnpm migrate                  # creates auth tables (never sequelize.sync)
+pnpm dev                      # http://localhost:5000/api/docs (Swagger, dev)
+pnpm migrate:undo             # undo last migration
+```
+
+Uploads are stored in `UPLOAD_DIR` (default `uploads/`, gitignored) and
+served at `/uploads/...`; production should use object storage/CDN.

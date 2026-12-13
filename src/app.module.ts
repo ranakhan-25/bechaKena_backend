@@ -11,7 +11,9 @@ import { validateEnv } from './config/env.schema';
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
+import { EmployeesModule } from './modules/employees/employees.module';
 import { HealthModule } from './modules/health/health.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 /**
  * Root module. Feature modules (users, shops, products, orders, ledger,
@@ -30,6 +32,8 @@ import { HealthModule } from './modules/health/health.module';
     DatabaseModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     AuthModule,
+    EmployeesModule,
+    NotificationsModule,
     HealthModule,
   ],
   providers: [

@@ -8,6 +8,8 @@ import type { Role, StaffPermission } from '../constants/roles';
 export interface AuthenticatedUser {
   id: string;
   phone: string;
+  email?: string;
+  sellerId?: string;
   role: Role;
   /** Set for shopkeepers and their staff. */
   shopId?: string;

@@ -6,6 +6,7 @@
 export enum Role {
   CUSTOMER = 'CUSTOMER',
   SHOPKEEPER = 'SHOPKEEPER',
+  EMPLOYEE = 'EMPLOYEE',
   ADMIN = 'ADMIN',
 }
 

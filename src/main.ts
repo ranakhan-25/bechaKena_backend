@@ -2,6 +2,8 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
+import { join } from 'path';
 import helmet from 'helmet';
 
 import { AppModule } from './app.module';
@@ -13,6 +15,9 @@ async function bootstrap(): Promise<void> {
 
   app.setGlobalPrefix('api/v1');
   app.use(helmet());
+  app.use(cookieParser());
+  // Uploaded files (profile/business image+video). Production: object storage/CDN.
+  app.use('/uploads', (await import('express')).static(join(process.cwd(), config.get('UPLOAD_DIR', { infer: true }))));
   app.enableCors({
     origin: config
       .get('CORS_ORIGINS', { infer: true })
@@ -34,7 +39,7 @@ async function bootstrap(): Promise<void> {
       .setTitle('BechaKena API')
       .setDescription('বেচাকেনা — e-commerce ও দোকানের হিসাব ব্যবস্থাপনা API')
       .setVersion('1.0')
-      .addBearerAuth()
+      .addCookieAuth(config.get('ACCESS_TOKEN_COOKIE', { infer: true }))
       .build();
     SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig));
   }
