@@ -1,0 +1,29 @@
+// BechaKena database schema (PostgreSQL via Prisma).
+//
+// Conventions for EVERY table (from the requirements document):
+// - Table and column names in the database are snake_case, plural tables
+//   (shops, ledger_entries). Prisma models stay PascalCase/camelCase and
+//   map with @map / @@map.
+// - Common fields on every table:
+//     id         String   @id @default(uuid())   // client can also create
+//                                                // UUIDs for offline sync
+//     created_at DateTime @default(now()) @map("created_at")
+//     updated_at DateTime @updatedAt      @map("updated_at")
+//     deleted_at DateTime?                @map("deleted_at")  // soft delete
+//     created_by String?                  @map("created_by")
+//     updated_by String?                  @map("updated_by")
+//     version    Int      @default(1)     // where offline conflict checks apply
+// - Relations use onDelete: Restrict so orders/ledger never vanish with a shop.
+// - Ledger and payment entries are append-only: never update or delete;
+//   corrections happen through reverse entries.
+// - Models are added feature by feature with migrations; never edit a
+//   migration that has already run.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
