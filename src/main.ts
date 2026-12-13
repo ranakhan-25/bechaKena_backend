@@ -28,13 +28,16 @@ async function bootstrap(): Promise<void> {
       transform: true,
     }),
   );
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('BechaKena API')
-    .setDescription('বেচাকেনা — e-commerce ও দোকানের হিসাব ব্যবস্থাপনা API')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig));
+  // Swagger is a development aid: never expose API docs in production.
+  if (config.get('NODE_ENV', { infer: true }) !== 'production') {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('BechaKena API')
+      .setDescription('বেচাকেনা — e-commerce ও দোকানের হিসাব ব্যবস্থাপনা API')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+    SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig));
+  }
 
   const port = config.get('PORT', { infer: true });
   await app.listen(port);

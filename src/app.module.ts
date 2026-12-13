@@ -8,6 +8,7 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { StaffPermissionsGuard } from './common/guards/staff-permissions.guard';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { validateEnv } from './config/env.schema';
+import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
 import { HealthModule } from './modules/health/health.module';
@@ -26,6 +27,7 @@ import { HealthModule } from './modules/health/health.module';
       isGlobal: true,
       validate: validateEnv,
     }),
+    DatabaseModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     AuthModule,
     HealthModule,

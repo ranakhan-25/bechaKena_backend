@@ -1,54 +1,105 @@
 # বেচাকেনা (BechaKena) — Backend
 
-NestJS + TypeScript + Prisma (PostgreSQL) API for the BechaKena platform:
+NestJS + TypeScript + Sequelize (PostgreSQL) API for the BechaKena platform:
 e-commerce + shop accounting for neighbourhood shops through large markets.
 Frontend lives in the separate `bechaKena_frontend` repository (Next.js).
 
-## চালু করা (Run locally)
+## চালু করা (Run locally — development)
 
 ```bash
 git checkout rana
 pnpm install
-cp .env.example .env   # DATABASE_URL ও JWT secret ঠিক করুন
-pnpm run start:dev      # http://localhost:5000/api/v1/health
+cp .env.example .env   # DB_* ও JWT secret ঠিক করুন (নিচে দেখুন)
+pnpm dev                # http://localhost:5000/api/v1/health
                        # Swagger: http://localhost:5000/api/docs
 ```
 
-Other scripts: `pnpm run build`, `pnpm run start`, `pnpm test`,
-`pnpm run lint`, `pnpm run typecheck`, `pnpm run prisma:validate`,
-`pnpm run prisma:migrate`.
+The health endpoint also reports the real database state:
+`{ "status": "ok", "database": "up" | "down", ... }`. If PostgreSQL is not
+running yet the API still starts and reports `"database": "down"` — create
+the database named in `DB_NAME` and restart to get `"up"`.
 
-## কাঠামো (Structure)
+## Production
+
+```bash
+pnpm install --prod --frozen-lockfile
+pnpm build
+NODE_ENV=production pnpm start   # node dist/main.js, port from .env
+```
+
+Development vs production behaviour (driven by `NODE_ENV` in `.env`):
+
+| Behaviour | development | production |
+| --- | --- | --- |
+| Start command | `pnpm dev` (watch) | `pnpm build && pnpm start` |
+| Swagger `/api/docs` | enabled | **disabled** |
+| SQL logging | only if `DB_LOGGING=true` | always off |
+| Schema sync | never auto-sync | never auto-sync (migrations only) |
+| Env validation | defaults allowed for local work | strict: real `DB_PASSWORD`, 32+ char JWT secrets, non-localhost `CORS_ORIGINS` — server refuses to start otherwise |
+
+## Environment (`.env`)
+
+Everything the backend needs lives in `.env` — database name/password,
+mail settings, JWT secrets, CORS origins. Copy `.env.example` to `.env`
+and fill in real values; the real `.env` is gitignored and never committed.
+
+Required in both dev and prod: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`,
+`DB_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`.
+Also available: `PORT` (default 5000), `NODE_ENV`, `CORS_ORIGINS`,
+`DB_DIALECT`, `DB_LOGGING`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`,
+`MAIL_PASSWORD`, `MAIL_FROM`, token expiry settings.
+
+## কাঠামো (Structure — organised by kind)
+
+Files are grouped by kind in their own folders, so each kind of file has
+exactly one home and nothing is duplicated:
 
 ```
 src/
-  main.ts                  # bootstrap: helmet, CORS, validation, JWT guard, Swagger
+  main.ts                  # bootstrap: helmet, CORS, validation, Swagger (dev only)
   app.module.ts            # root module + global guards/filter/interceptor
-  config/
+  config/                  # configuration only
     env.schema.ts          # env validation (zod) — server refuses bad env
+  database/                # database layer only
+    database.module.ts     # global Sequelize module
+    database.config.ts     # .env -> Sequelize options (single place)
+    models/                # ALL Sequelize models live here (index.ts registry)
   common/                  # global/shared code, used by every module
-    constants/roles.ts     # Role + StaffPermission (single source of truth)
+    constants/             # Role + StaffPermission (single source of truth)
     decorators/            # @Roles, @RequireStaffPermissions, @Public, @CurrentUser
     guards/                # RolesGuard, StaffPermissionsGuard
     filters/               # one error shape for the whole API
     interceptors/          # one success shape { success, data }
     dto/                   # shared DTOs (pagination)
-    types/                 # AuthenticatedUser
-    utils/ownership.ts     # shop/customer ownership checks
-  modules/
+    types/                 # shared types (AuthenticatedUser)
+    utils/                 # ownership checks
+  modules/                 # feature modules only, one folder per feature
     auth/                  # JWT strategy + global auth guard (OTP login comes here)
     health/                # GET /api/v1/health
-prisma/
-  schema.prisma            # DB conventions documented at the top of the file
-prisma.config.ts
 ```
+
+Rules that follow from this layout:
+
+- Models go in `src/database/models/` and are registered once in
+  `src/database/models/index.ts`; feature modules inject them with
+  `SequelizeModule.forFeature([Model])` — models are never defined
+  inside feature modules.
+- Feature code goes in `src/modules/<feature>/` (controller, service,
+  DTOs); anything shared goes in `src/common/` under its kind
+  (types in `common/types/`, guards in `common/guards/`, and so on).
+- Database conventions: snake_case table/column names, `created_at` /
+  `updated_at` timestamps, soft delete (`deleted_at`), UUID primary keys
+  for users/shops. Schema changes go through migrations
+  (the app never calls `sequelize.sync()`).
 
 Planned feature modules (created when each feature is built, not before):
 `users`, `shops`, `markets`, `categories`, `products` (variants, wholesale,
 stock, stock-out), `orders`, `ledger` (sale/expense/baki, disputes),
 `creditors`, `payments` (bKash/Nagad), `notifications` (Socket.IO + FCM),
-`chat`, `files`, `admin`, `audit`. Each module owns its controller, service
-and DTOs; anything shared goes in `src/common/` so no code is written twice.
+`chat`, `files`, `admin`, `audit`.
+
+Other scripts: `pnpm run build`, `pnpm run start`, `pnpm test`,
+`pnpm run lint`, `pnpm run typecheck`.
 
 ## নিরাপত্তা (Security foundation)
 
@@ -59,11 +110,12 @@ and DTOs; anything shared goes in `src/common/` so no code is written twice.
   `common/utils/ownership.ts` — a customer only sees their own data, a
   shopkeeper/staff only their own shop's data. Hiding UI is never enough.
 - Global `ValidationPipe` (whitelist + forbid unknown fields), Helmet,
-  CORS allow-list, rate limiting (throttler).
+  CORS allow-list from `.env`, rate limiting (throttler).
 - Ledger/payment entries will be append-only; corrections via reverse
   entries. No dummy/sample business data anywhere.
 
 ## Stack
 
-NestJS 12, TypeScript 6, Prisma 7 + PostgreSQL, Passport JWT,
-class-validator, Swagger/OpenAPI. API base path: `/api/v1`.
+NestJS 12, TypeScript 6, Sequelize 6 + sequelize-typescript + PostgreSQL,
+Passport JWT, class-validator, Swagger/OpenAPI (development only).
+API base path: `/api/v1`. Package manager: pnpm.
