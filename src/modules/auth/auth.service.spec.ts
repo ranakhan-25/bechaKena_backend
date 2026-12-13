@@ -17,7 +17,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
     notifications: { create: jest.fn() },
     ...overrides,
   };
-  const svc = new (AuthService as never)(deps.config, deps.sequelize, deps.tokens, deps.otp, deps.delivery, deps.users, deps.businesses, deps.joins, deps.notifications) as AuthService;
+  const svc = Reflect.construct(AuthService, [deps.config, deps.sequelize, deps.tokens, deps.otp, deps.delivery, deps.users, deps.businesses, deps.joins, deps.notifications]) as AuthService;
   return { svc, deps };
 }
 const res = {} as never; const req = { headers: {} } as never;

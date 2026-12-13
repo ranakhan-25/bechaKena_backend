@@ -10,8 +10,8 @@ describe("TokenService cookies", () => {
       COOKIE_SECURE: false, COOKIE_SAME_SITE: "lax", COOKIE_DOMAIN: "",
     })[k] };
     const jwt = { signAsync: jest.fn(async () => "signed-token") };
-    const refreshTokens = { create: jest.fn(async () => ({})) };
-    const svc = new (TokenService as never)(jwt, config, refreshTokens) as TokenService;
+    const refreshTokens = { create: jest.fn(async (v: { tokenHash: string }) => ({ hash: v.tokenHash })) };
+    const svc = Reflect.construct(TokenService, [jwt, config, refreshTokens]) as TokenService;
     const cookies: Array<[string, string, Record<string, unknown>]> = [];
     const res = { cookie: (n: string, v: string, o: Record<string, unknown>) => cookies.push([n, v, o]) };
     await svc.issueCookies(res as never, { id: "u1", phone: "01712345678", email: "a@b.com", role: "CUSTOMER" } as never, { headers: {} } as never);
@@ -22,7 +22,7 @@ describe("TokenService cookies", () => {
       expect(opts.path).toBe("/");
     }
     // Only the hash is stored.
-    const stored = (refreshTokens.create.mock.calls[0][0] as { tokenHash: string }).tokenHash;
+    const stored = refreshTokens.create.mock.calls[0][0].tokenHash;
     expect(stored).not.toBe("signed-token");
     expect(stored).toHaveLength(64);
   });

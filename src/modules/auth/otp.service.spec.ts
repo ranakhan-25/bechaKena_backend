@@ -11,7 +11,7 @@ function makeOtp(record: Record<string, unknown> | null) {
     update: jest.fn(async () => [1]),
     create: jest.fn(async (v: object) => ({ ...v, update: jest.fn(async () => undefined) })),
   };
-  return { svc: new (OtpService as never)(config, delivery, otps) as OtpService, otps, delivery };
+  return { svc: Reflect.construct(OtpService, [config, delivery, otps]) as OtpService, otps, delivery };
 }
 
 describe("OtpService", () => {
