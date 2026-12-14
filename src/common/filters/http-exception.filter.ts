@@ -43,9 +43,23 @@ export class HttpExceptionFilter implements ExceptionFilter {
         }
       }
     } else {
+      // Log the REAL cause (e.g. Sequelize/Postgres "relation
+      // \"site_settings\" does not exist" + pg error code) — a bare
+      // "Error" stack made diagnosis impossible (user report,
+      // 2026-12-14). Message/code only, never credentials/SQL params.
+      const err = exception as {
+        message?: string; stack?: string;
+        parent?: { message?: string; code?: string };
+        original?: { message?: string; code?: string };
+      };
+      const cause = err?.parent ?? err?.original;
       this.logger.error(
-        `${request.method} ${request.url}`,
-        exception instanceof Error ? exception.stack : String(exception),
+        `${request.method} ${request.url} -> ${err?.message ?? String(exception)}` +
+          (cause?.message && cause.message !== err?.message
+            ? ` | cause: ${cause.message}`
+            : '') +
+          (cause?.code ? ` | pg code: ${cause.code}` : ''),
+        err?.stack,
       );
     }
 
