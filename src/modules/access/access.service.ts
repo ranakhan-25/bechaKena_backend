@@ -85,6 +85,16 @@ export class AccessService implements OnModuleInit {
     for (const m of SIDEBAR_MENU_CATALOGUE) {
       const existing = await this.menus.findOne({ where: { key: m.key }, paranoid: false });
       if (!existing) await this.menus.create({ ...m, isActive: true } as never);
+      // Repair the one known wrong seed route (subscriptionPlans
+      // pointed at /dashboard/subscription-plans, which is not a
+      // section, so the sidebar link bounced to /dashboard).
+      // Admin-edited routes and soft-deleted rows are untouched.
+      else if (
+        m.key === "subscriptionPlans" &&
+        existing.route === "/dashboard/subscription-plans" &&
+        !existing.get("deletedAt")
+      )
+        await existing.update({ route: m.route } as never);
     }
     for (const r of BUILT_IN_ROLES) {
       const existing = await this.roles.findOne({ where: { key: r.key }, paranoid: false });

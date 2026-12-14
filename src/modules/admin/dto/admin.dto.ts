@@ -45,8 +45,9 @@ export class AdminUpdateUserDto {
 
 export class AdminAssignDto {
   @IsString() @MinLength(1) role!: string;
-  @IsArray() @IsString({ each: true }) permissions!: string[];
-  @IsArray() @IsString({ each: true }) menus!: string[];
+  /** Null clears the per-user override — role defaults apply. */
+  @IsOptional() @IsArray() @IsString({ each: true }) permissions!: string[] | null;
+  @IsOptional() @IsArray() @IsString({ each: true }) menus!: string[] | null;
 }
 
 export class AdminRoleDto {

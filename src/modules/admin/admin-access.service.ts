@@ -224,6 +224,38 @@ export class AdminAccessService {
     }
   }
 
+  /**
+   * A newly added menu must actually APPEAR in its role's sidebar
+   * (user rule, 2026-12-14): visibility is only a filter — the
+   * sidebar renders the role's tick list, so the new key is added
+   * to the target role(s)' default menus (before সেটিংস when
+   * present). Per-user overrides still win for users who have
+   * them; other roles never get the key.
+   */
+  private async addMenuToTargetRoles(
+    key: string, visibility?: string | null, targetModule?: string | null,
+  ) {
+    const moduleRole: Record<string, string> = {
+      admin: "ADMIN", business: "SHOPKEEPER",
+      customer: "CUSTOMER", employee: "EMPLOYEE",
+    };
+    let targets: string[] | null = null;
+    if (visibility && visibility !== "all") targets = [visibility];
+    else if (targetModule && moduleRole[targetModule]) targets = [moduleRole[targetModule]];
+    const roles = await this.roles.findAll({ paranoid: false });
+    for (const role of roles) {
+      if (targets && !targets.includes(role.key)) continue;
+      const menus = role.menus ?? [];
+      if (menus.includes(key)) continue;
+      const at = menus.indexOf("settings");
+      const next = at >= 0
+        ? [...menus.slice(0, at), key, ...menus.slice(at)]
+        : [...menus, key];
+      await role.update({ menus: next } as never);
+    }
+    this.access.invalidateRoleCache();
+  }
+
   async createMenu(admin: AuthenticatedUser, dto: AdminSidebarMenuDto) {
     await this.access.ensureSeeded();
     const parentKey = dto.parentKey || null;
@@ -240,6 +272,7 @@ export class AdminAccessService {
     const row = existing
       ? await existing.restore().then(() => existing.update(values as never)).then(() => existing)
       : await this.menus.create(values as never);
+    await this.addMenuToTargetRoles(row.key, values.visibility, values.targetModule);
     await this.access.audit(admin, "sidebar.create", "sidebar_menu", row.key, null, { labelBn: row.labelBn });
     return this.shapeMenu(row);
   }
@@ -255,6 +288,8 @@ export class AdminAccessService {
       await this.assertValidParent(key, patch.parentKey as string | null);
     }
     await row.update(patch as never);
+    if (dto.visibility !== undefined || dto.targetModule !== undefined)
+      await this.addMenuToTargetRoles(key, row.visibility, row.targetModule);
     await this.access.audit(admin, "sidebar.update", "sidebar_menu", key, null, { labelBn: row.labelBn, order: row.order });
     return this.shapeMenu(row);
   }

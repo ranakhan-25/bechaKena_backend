@@ -240,7 +240,7 @@ export class AdminUsersService {
   async assign(admin: AuthenticatedUser, id: string, dto: AdminAssignDto) {
     const user = await this.find(id);
     await this.access.assertRoleExists(dto.role);
-    await this.access.assertValidTicks(dto.permissions, dto.menus);
+    await this.access.assertValidTicks(dto.permissions ?? undefined, dto.menus ?? undefined);
     if (dto.role !== user.role)
       await this.assertUnique(user.email, user.phone, dto.role, user.id);
     const before = { role: user.role, permissions: user.permissions, menus: user.menus };

@@ -858,7 +858,7 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelBn": "সাবস্ক্রিপশন প্ল্যান",
     "labelEn": "Subscription Plans",
     "icon": "plans",
-    "route": "/dashboard/subscription-plans",
+    "route": "/dashboard/subscriptionPlans",
     "order": 9,
     "parentKey": null,
     "targetModule": "admin",
@@ -885,6 +885,17 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "parentKey": null,
     "targetModule": "employee",
     "visibility": "all"
+  },
+  {
+    "key": "sidebarMenus",
+    "labelBn": "সাইডবার মেনু",
+    "labelEn": "Sidebar Menus",
+    "icon": "roles",
+    "route": "/dashboard/sidebarMenus",
+    "order": 20,
+    "parentKey": null,
+    "targetModule": "admin",
+    "visibility": "ADMIN"
   },
   {
     "key": "settings",
@@ -924,6 +935,7 @@ export const DEFAULT_MENUS_BY_ROLE: Record<string, string[]> = {
     "products",
     "users",
     "rolesPermissions",
+    "sidebarMenus",
     "categories",
     "markets",
     "disputes",
