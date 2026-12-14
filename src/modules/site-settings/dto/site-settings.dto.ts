@@ -328,4 +328,9 @@ export class FooterSettingDto {
   @ValidateNested() @Type(() => FooterCopyDto) en!: FooterCopyDto;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(8) @ValidateNested({ each: true })
   @Type(() => FooterLinkDto) dashboardLinks!: FooterLinkDto[];
+  /** Bottom strip image; empty = no image shown (no public file yet). */
+  @IsString() @MaxLength(2048) bottomImage!: string;
+  @IsString() @MaxLength(255) bottomImageAltBn!: string;
+  @IsString() @MaxLength(255) bottomImageAltEn!: string;
+  @IsBoolean() showBottomImage!: boolean;
 }
