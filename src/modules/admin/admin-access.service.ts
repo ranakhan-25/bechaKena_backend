@@ -6,7 +6,7 @@ import { ConfigService } from "@nestjs/config";
 import { InjectModel } from "@nestjs/sequelize";
 import { Role } from "../../common/constants/roles";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
-import { shapeCategory } from "../../common/utils/shape";
+import { createdIso, shapeCategory, updatedIso } from "../../common/utils/shape";
 import { assertImageSizes, uploadedFileUrl } from "../../common/utils/upload";
 import type { Env } from "../../config/env.schema";
 import { Business } from "../../database/models/business.model";
@@ -19,7 +19,8 @@ import { User } from "../../database/models/user.model";
 import { AccessService } from "../access/access.service";
 import type {
   AdminCategoryDto, AdminPermissionDto, AdminRoleDto, AdminSidebarMenuDto,
-  AdminUpdatePermissionDto, AdminUpdateRoleDto, AdminUpdateSidebarMenuDto,
+  AdminSidebarMenuReorderDto, AdminUpdatePermissionDto, AdminUpdateRoleDto,
+  AdminUpdateSidebarMenuDto,
 } from "./dto/admin.dto";
 
 /**
@@ -46,9 +47,11 @@ export class AdminAccessService {
   // ---------- roles ----------
   private shapeRole(r: RoleRecord, userCount = 0) {
     return {
-      key: r.key, name: r.nameBn, nameBn: r.nameBn, nameEn: r.nameEn,
+      id: r.id, key: r.key, name: r.nameBn, nameBn: r.nameBn, nameEn: r.nameEn,
       description: r.description ?? null, isBuiltIn: r.isBuiltIn,
       permissions: r.permissions ?? [], menus: r.menus ?? [], userCount,
+      permissionCount: (r.permissions ?? []).length,
+      createdAt: createdIso(r), updatedAt: updatedIso(r),
     };
   }
 
@@ -122,8 +125,10 @@ export class AdminAccessService {
   // ---------- permissions ----------
   private shapePermission(p: PermissionRecord) {
     return {
-      key: p.key, nameBn: p.nameBn, nameEn: p.nameEn, module: p.module,
+      id: p.id, key: p.key, nameBn: p.nameBn, nameEn: p.nameEn, module: p.module,
       description: p.description ?? null, isBuiltIn: p.isBuiltIn,
+      resource: p.module, action: p.key.split(".").slice(1).join(".") || p.key,
+      createdAt: createdIso(p), updatedAt: updatedIso(p),
     };
   }
 
@@ -182,8 +187,11 @@ export class AdminAccessService {
   // ---------- sidebar menus ----------
   private shapeMenu(m: SidebarMenuRecord) {
     return {
-      key: m.key, labelBn: m.labelBn, labelEn: m.labelEn, icon: m.icon,
-      route: m.route, order: m.order, isActive: m.isActive,
+      id: m.id, key: m.key, labelBn: m.labelBn, labelEn: m.labelEn, icon: m.icon,
+      route: m.route ?? null, order: m.order, isActive: m.isActive,
+      parentKey: m.parentKey ?? null,
+      targetModule: m.targetModule ?? "all",
+      visibility: m.visibility ?? "all",
     };
   }
 
@@ -193,14 +201,45 @@ export class AdminAccessService {
     return { items: rows.map((m) => this.shapeMenu(m)) };
   }
 
+  /**
+   * Parent must exist (live), not be the menu itself, and not be
+   * one of its descendants (walking the parent's ancestors must
+   * never reach the menu — that would create a cycle).
+   */
+  private async assertValidParent(menuKey: string, parentKey: string | null) {
+    if (!parentKey) return;
+    if (parentKey === menuKey)
+      throw new BadRequestException("মেনু নিজেই নিজের মূল (parent) হতে পারবে না");
+    const rows = await this.menus.findAll({ attributes: ["key", "parentKey"] });
+    const parentOf = new Map(rows.map((r) => [r.key, r.parentKey ?? null]));
+    if (!parentOf.has(parentKey))
+      throw new BadRequestException(`মূল মেনু পাওয়া যায়নি: ${parentKey}`);
+    const seen = new Set<string>();
+    let cur: string | null = parentKey;
+    while (cur && !seen.has(cur)) {
+      if (cur === menuKey)
+        throw new BadRequestException("মেনুকে তার নিজের ভিতরের মেনুর (descendant) নিচে রাখা যাবে না");
+      seen.add(cur);
+      cur = parentOf.get(cur) ?? null;
+    }
+  }
+
   async createMenu(admin: AuthenticatedUser, dto: AdminSidebarMenuDto) {
     await this.access.ensureSeeded();
+    const parentKey = dto.parentKey || null;
+    await this.assertValidParent(dto.key, parentKey);
     const existing = await this.menus.findOne({ where: { key: dto.key }, paranoid: false });
     if (existing && !existing.get("deletedAt"))
       throw new ConflictException(`এই key দিয়ে মেনু আগেই আছে: ${dto.key}`);
+    const values = {
+      key: dto.key, labelBn: dto.labelBn, labelEn: dto.labelEn, icon: dto.icon,
+      route: dto.route || null, order: dto.order, isActive: dto.isActive,
+      parentKey, targetModule: dto.targetModule || "all",
+      visibility: dto.visibility || "all",
+    };
     const row = existing
-      ? await existing.restore().then(() => existing.update({ ...dto } as never)).then(() => existing)
-      : await this.menus.create({ ...dto } as never);
+      ? await existing.restore().then(() => existing.update(values as never)).then(() => existing)
+      : await this.menus.create(values as never);
     await this.access.audit(admin, "sidebar.create", "sidebar_menu", row.key, null, { labelBn: row.labelBn });
     return this.shapeMenu(row);
   }
@@ -208,15 +247,76 @@ export class AdminAccessService {
   async updateMenu(admin: AuthenticatedUser, key: string, dto: AdminUpdateSidebarMenuDto) {
     const row = await this.menus.findOne({ where: { key } });
     if (!row) throw new NotFoundException("মেনু পাওয়া যায়নি");
-    const patch = { ...dto }; delete patch.key;
+    const patch: Record<string, unknown> = { ...dto };
+    delete patch.key;
+    if (dto.route !== undefined) patch.route = dto.route || null;
+    if (dto.parentKey !== undefined) {
+      patch.parentKey = dto.parentKey || null;
+      await this.assertValidParent(key, patch.parentKey as string | null);
+    }
     await row.update(patch as never);
     await this.access.audit(admin, "sidebar.update", "sidebar_menu", key, null, { labelBn: row.labelBn, order: row.order });
     return this.shapeMenu(row);
   }
 
+  /** Drag-reorder/nest: validate the resulting tree, then persist. */
+  async reorderMenus(admin: AuthenticatedUser, dto: AdminSidebarMenuReorderDto) {
+    await this.access.ensureSeeded();
+    const items = dto.items ?? [];
+    const keys = items.map((i) => i.key);
+    if (new Set(keys).size !== keys.length)
+      throw new BadRequestException("একই মেনু একাধিকবার পাঠানো হয়েছে");
+    const rows = await this.menus.findAll({ attributes: ["key", "parentKey"] });
+    const parentOf = new Map(rows.map((r) => [r.key, r.parentKey ?? null]));
+    const unknown = keys.filter((k) => !parentOf.has(k));
+    if (unknown.length)
+      throw new BadRequestException(`অজানা সাইডবার মেনু: ${unknown.join(", ")}`);
+    for (const item of items) {
+      const parentKey = item.parentKey || null;
+      if (parentKey === item.key)
+        throw new BadRequestException("মেনু নিজেই নিজের মূল (parent) হতে পারবে না");
+      if (parentKey && !parentOf.has(parentKey))
+        throw new BadRequestException(`মূল মেনু পাওয়া যায়নি: ${parentKey}`);
+      parentOf.set(item.key, parentKey);
+    }
+    // Cycle check on the resulting tree.
+    for (const key of parentOf.keys()) {
+      const seen = new Set<string>();
+      let cur: string | null = key;
+      while (cur) {
+        if (seen.has(cur))
+          throw new BadRequestException("মেনুর গঠনে চক্র (cycle) তৈরি হবে, এভাবে সাজানো যাবে না");
+        seen.add(cur);
+        cur = parentOf.get(cur) ?? null;
+      }
+    }
+    for (const item of items) {
+      await this.menus.update(
+        { parentKey: item.parentKey || null, order: item.order } as never,
+        { where: { key: item.key } },
+      );
+    }
+    await this.access.audit(admin, "sidebar.reorder", "sidebar_menu", null,
+      null, { count: items.length }, { keys });
+    return this.listMenus();
+  }
+
+  /** "Sync from Modules": insert-missing-only catalogue pass. */
+  async syncMenus(admin: AuthenticatedUser) {
+    await this.access.syncCatalogue();
+    await this.access.audit(admin, "sidebar.sync", "sidebar_menu", null, null, null);
+    return this.listMenus();
+  }
+
   async deleteMenu(admin: AuthenticatedUser, key: string) {
     const row = await this.menus.findOne({ where: { key } });
     if (!row) throw new NotFoundException("মেনু পাওয়া যায়নি");
+    // Children move up to the deleted menu's parent (or root) —
+    // they are never orphan-deleted with the group.
+    await this.menus.update(
+      { parentKey: row.parentKey ?? null } as never,
+      { where: { parentKey: key }, paranoid: false },
+    );
     await row.destroy();
     for (const role of await this.roles.findAll({ paranoid: false })) {
       if (role.menus?.includes(key))

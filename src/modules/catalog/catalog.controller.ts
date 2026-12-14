@@ -2,6 +2,7 @@ import {
   Body, Controller, Get, Param, Post, Query, UploadedFiles, UseInterceptors,
 } from "@nestjs/common";
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
+import { InjectModel } from "@nestjs/sequelize";
 import { ApiConsumes, ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Role } from "../../common/constants/roles";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -9,7 +10,9 @@ import { Public } from "../../common/decorators/public.decorator";
 import { RequirePermission } from "../../common/decorators/require-permission.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
+import { shapeSubscriptionPlan } from "../../common/utils/shape";
 import { catalogUploadOptions } from "../../common/utils/upload";
+import { SubscriptionPlan } from "../../database/models/subscription-plan.model";
 import { CatalogService, type BusinessFiles, type MarketFiles, type ProductFiles } from "./catalog.service";
 import {
   ContactDto, CreateBusinessDto, CreateMarketDto, CreateProductDto, PublicListQueryDto,
@@ -120,7 +123,22 @@ export class MarketsController {
 @ApiTags("public")
 @Controller()
 export class PublicController {
-  constructor(private readonly catalog: CatalogService) {}
+  constructor(
+    private readonly catalog: CatalogService,
+    @InjectModel(SubscriptionPlan) private readonly plans: typeof SubscriptionPlan,
+  ) {}
+
+  @Public() @Get("subscription-plans")
+  @ApiOperation({ summary: "Public subscription plans (active only; ?location=packages|landing)" })
+  async subscriptionPlans(@Query("location") location?: string) {
+    const where = location === "landing"
+      ? { isActive: true, showOnLanding: true }
+      : { isActive: true, showOnPackagesPage: true };
+    const rows = await this.plans.findAll({
+      where, order: [["order", "ASC"], ["createdAt", "ASC"]],
+    });
+    return { items: rows.map((p) => shapeSubscriptionPlan(p)) };
+  }
 
   @Public() @Get("public/stats")
   @ApiOperation({ summary: "Landing hero counts (real approved/active totals)" })

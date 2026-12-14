@@ -2,6 +2,7 @@ import type { Business } from "../../database/models/business.model";
 import type { Category } from "../../database/models/category.model";
 import type { Market } from "../../database/models/market.model";
 import type { Product } from "../../database/models/product.model";
+import type { SubscriptionPlan } from "../../database/models/subscription-plan.model";
 import type { User } from "../../database/models/user.model";
 
 /** Shared response shaping — one place, matches frontend types. */
@@ -117,5 +118,24 @@ export function shapeMarketRequest(
     requestedAt: iso(m.requestedAt) ?? createdIso(m),
     decidedAt: iso(m.decidedAt),
     decidedBy: m.decidedBy ?? null,
+  };
+}
+
+
+/** Subscription plan shape (admin list + public packages/landing). */
+export function shapeSubscriptionPlan(p: SubscriptionPlan) {
+  return {
+    id: p.id, nameBn: p.nameBn, nameEn: p.nameEn,
+    descriptionBn: p.descriptionBn ?? null,
+    descriptionEn: p.descriptionEn ?? null,
+    priceBdt: Number(p.priceBdt),
+    durationValue: p.durationValue, durationUnit: p.durationUnit,
+    featuresBn: p.featuresBn ?? [], featuresEn: p.featuresEn ?? [],
+    isActive: p.isActive, isHighlighted: p.isHighlighted,
+    showOnPackagesPage: p.showOnPackagesPage,
+    showOnLanding: p.showOnLanding,
+    order: p.order, creatorId: p.creatorId ?? null,
+    createdAt: createdIso(p), updatedAt: updatedIso(p),
+    deletedAt: iso(p.get("deletedAt") as Date | null),
   };
 }

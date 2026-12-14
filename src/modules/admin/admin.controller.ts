@@ -17,11 +17,14 @@ import {
 } from "../catalog/dto/catalog.dto";
 import { AdminAccessService } from "./admin-access.service";
 import { AdminManagedService } from "./admin-managed.service";
+import { AdminSubscriptionPlansService } from "./admin-subscription-plans.service";
 import { AdminUsersService, type AdminUserFiles } from "./admin-users.service";
 import {
   AdminAssignDto, AdminCategoryDto, AdminCreateUserDto, AdminListUsersQueryDto,
-  AdminPermissionDto, AdminRoleDto, AdminSidebarMenuDto, AdminUpdatePermissionDto,
-  AdminUpdateRoleDto, AdminUpdateSidebarMenuDto, AdminUpdateUserDto,
+  AdminPermissionDto, AdminRoleDto, AdminSidebarMenuDto, AdminSidebarMenuReorderDto,
+  AdminSubscriptionPlanDto, AdminSubscriptionPlanStatusDto, AdminUpdatePermissionDto,
+  AdminUpdateRoleDto, AdminUpdateSidebarMenuDto, AdminUpdateSubscriptionPlanDto,
+  AdminUpdateUserDto,
 } from "./dto/admin.dto";
 
 /**
@@ -37,6 +40,7 @@ export class AdminController {
     private readonly users: AdminUsersService,
     private readonly accessAdmin: AdminAccessService,
     private readonly managed: AdminManagedService,
+    private readonly subscriptionPlans: AdminSubscriptionPlansService,
   ) {}
 
   // ---------- users ----------
@@ -149,6 +153,18 @@ export class AdminController {
     return this.accessAdmin.createMenu(admin, dto);
   }
 
+  @Post("sidebar-menus/reorder") @RequirePermission("sidebar.update")
+  @ApiOperation({ summary: "Drag-reorder / nest sidebar menus (cycle-checked)" })
+  reorderMenus(@CurrentUser() admin: AuthenticatedUser, @Body() dto: AdminSidebarMenuReorderDto) {
+    return this.accessAdmin.reorderMenus(admin, dto);
+  }
+
+  @Post("sidebar-menus/sync") @RequirePermission("sidebar.create")
+  @ApiOperation({ summary: "Sync from Modules: insert missing seed menus/permissions only" })
+  syncMenus(@CurrentUser() admin: AuthenticatedUser) {
+    return this.accessAdmin.syncMenus(admin);
+  }
+
   @Patch("sidebar-menus/:key") @RequirePermission("sidebar.update")
   updateMenu(
     @CurrentUser() admin: AuthenticatedUser,
@@ -158,6 +174,37 @@ export class AdminController {
   @Delete("sidebar-menus/:key") @RequirePermission("sidebar.delete")
   deleteMenu(@CurrentUser() admin: AuthenticatedUser, @Param("key") key: string) {
     return this.accessAdmin.deleteMenu(admin, key);
+  }
+
+  // ---------- subscription plans ----------
+  @Get("subscription-plans") @RequirePermission("subscription.view")
+  listSubscriptionPlans() { return this.subscriptionPlans.list(); }
+
+  @Post("subscription-plans") @RequirePermission("subscription.create")
+  createSubscriptionPlan(@CurrentUser() admin: AuthenticatedUser, @Body() dto: AdminSubscriptionPlanDto) {
+    return this.subscriptionPlans.create(admin, dto);
+  }
+
+  @Patch("subscription-plans/:id") @RequirePermission("subscription.update")
+  updateSubscriptionPlan(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param("id") id: string, @Body() dto: AdminUpdateSubscriptionPlanDto,
+  ) { return this.subscriptionPlans.update(admin, id, dto); }
+
+  @Post("subscription-plans/:id/status") @RequirePermission("subscription.update")
+  subscriptionPlanStatus(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param("id") id: string, @Body() dto: AdminSubscriptionPlanStatusDto,
+  ) { return this.subscriptionPlans.setStatus(admin, id, dto); }
+
+  @Delete("subscription-plans/:id") @RequirePermission("subscription.delete")
+  deleteSubscriptionPlan(@CurrentUser() admin: AuthenticatedUser, @Param("id") id: string) {
+    return this.subscriptionPlans.delete(admin, id);
+  }
+
+  @Post("subscription-plans/:id/restore") @RequirePermission("subscription.restore")
+  restoreSubscriptionPlan(@CurrentUser() admin: AuthenticatedUser, @Param("id") id: string) {
+    return this.subscriptionPlans.restore(admin, id);
   }
 
   // ---------- categories ----------

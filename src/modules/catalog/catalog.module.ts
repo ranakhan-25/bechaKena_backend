@@ -6,6 +6,7 @@ import { ContactMessage } from "../../database/models/contact-message.model";
 import { Market } from "../../database/models/market.model";
 import { Product } from "../../database/models/product.model";
 import { ProductVariant } from "../../database/models/product-variant.model";
+import { SubscriptionPlan } from "../../database/models/subscription-plan.model";
 import { User } from "../../database/models/user.model";
 import {
   BusinessesController, MarketsController, ProductsController, PublicController,
@@ -14,7 +15,7 @@ import { CatalogService } from "./catalog.service";
 
 @Module({
   imports: [SequelizeModule.forFeature([
-    Product, ProductVariant, Business, Market, Category, ContactMessage, User,
+    Product, ProductVariant, Business, Market, Category, ContactMessage, User, SubscriptionPlan,
   ])],
   controllers: [ProductsController, BusinessesController, MarketsController, PublicController],
   providers: [CatalogService],

@@ -13,6 +13,14 @@ import { RoleRecord } from "../../database/models/role.model";
 import { SidebarMenuRecord } from "../../database/models/sidebar-menu.model";
 import { User } from "../../database/models/user.model";
 
+/** Nested sidebar menu node returned by GET /sidebar-menus. */
+export interface SidebarMenuNode {
+  key: string; labelBn: string; labelEn: string; icon: string;
+  route: string | null; order: number; isActive: boolean;
+  parentKey: string | null; targetModule: string; visibility: string;
+  children: SidebarMenuNode[];
+}
+
 /**
  * Dynamic roles / permissions / sidebar menus (user rules,
  * 2026-12-13/14) — ONE unified system: the role sets the default
@@ -55,6 +63,18 @@ export class AccessService implements OnModuleInit {
       .then(() => { this.seeded = true; })
       .finally(() => { this.seedPromise = null; });
     return this.seedPromise;
+  }
+
+  /**
+   * Force one insert-missing-only catalogue pass (admin "Sync from
+   * Modules", 2026-12-14): new seed permissions/menus/roles/
+   * categories are inserted, admin edits and soft-deleted rows are
+   * never overwritten or resurrected.
+   */
+  async syncCatalogue(): Promise<void> {
+    if (this.seedPromise) await this.seedPromise.catch(() => undefined);
+    await this.seed();
+    this.seeded = true;
   }
 
   private async seed(): Promise<void> {
@@ -121,19 +141,101 @@ export class AccessService implements OnModuleInit {
     return [...((await this.roleDefaults(user.role))?.menus ?? [])];
   }
 
-  /** Sidebar menu rows for the logged-in user (active, tick order). */
+  /**
+   * Nested sidebar tree for the logged-in user (2026-12-14):
+   * ticked menus (role default / per-user override) UNION their
+   * ancestors, so a ticked child always shows under its group.
+   * Only active menus; visibility "all" or the user's own role
+   * (ADMIN sees everything). An excluded/inactive ancestor drops
+   * out and its included children are promoted to the nearest
+   * included ancestor (or root). Flat data keeps the previous
+   * tick order at root level; nested siblings sort by order,
+   * then tick order.
+   */
   async sidebarMenusFor(user: User) {
     await this.ensureSeeded();
-    const keys = await this.effectiveMenus(user);
-    const rows = await this.menus.findAll({ where: { isActive: true } });
+    const ticked = [...new Set(await this.effectiveMenus(user))];
+    const rows = await this.menus.findAll();
+    // Admin sees every admin-target menu even on existing DBs where
+    // the role tick list predates a newly seeded menu (e.g.
+    // subscriptionPlans) — unless a per-user override was set.
+    if (user.role === Role.ADMIN && user.menus == null) {
+      const missing = rows
+        .filter((r) => (r.targetModule === "admin" || r.visibility === Role.ADMIN) && !ticked.includes(r.key))
+        .sort((a, b) => a.order - b.order)
+        .map((r) => r.key);
+      const at = ticked.indexOf("settings");
+      if (at >= 0) ticked.splice(at, 0, ...missing);
+      else ticked.push(...missing);
+    }
+    const tickIndex = new Map(ticked.map((k, i) => [k, i]));
     const byKey = new Map(rows.map((r) => [r.key, r]));
-    return keys
-      .map((key) => byKey.get(key))
-      .filter((r): r is SidebarMenuRecord => Boolean(r))
-      .map((r) => ({
-        key: r.key, labelBn: r.labelBn, labelEn: r.labelEn,
-        icon: r.icon, route: r.route, order: r.order, isActive: r.isActive,
-      }));
+    const visible = (r: SidebarMenuRecord) =>
+      !r.visibility || r.visibility === "all" ||
+      r.visibility === user.role || user.role === Role.ADMIN;
+    const includable = (r?: SidebarMenuRecord): r is SidebarMenuRecord =>
+      Boolean(r && r.isActive && visible(r));
+
+    const included = new Set<string>();
+    for (const key of ticked) {
+      const row = byKey.get(key);
+      if (!includable(row)) continue;
+      included.add(key);
+      // Walk ancestors (cycle-safe); excluded ones are skipped
+      // here and children get promoted past them below.
+      const seen = new Set<string>([key]);
+      let parentKey = row.parentKey ?? null;
+      while (parentKey && !seen.has(parentKey)) {
+        seen.add(parentKey);
+        const parent = byKey.get(parentKey);
+        if (!parent) break;
+        if (includable(parent)) included.add(parent.key);
+        parentKey = parent.parentKey ?? null;
+      }
+    }
+
+    const nodes = new Map<string, SidebarMenuNode>();
+    for (const key of included) {
+      const r = byKey.get(key)!;
+      nodes.set(key, {
+        key: r.key, labelBn: r.labelBn, labelEn: r.labelEn, icon: r.icon,
+        route: r.route ?? null, order: r.order, isActive: r.isActive,
+        parentKey: r.parentKey ?? null,
+        targetModule: r.targetModule ?? "all",
+        visibility: r.visibility ?? "all",
+        children: [],
+      });
+    }
+    const roots: SidebarMenuNode[] = [];
+    for (const node of nodes.values()) {
+      // Nearest included ancestor (promotion past excluded ones).
+      const seen = new Set<string>([node.key]);
+      let parentKey = node.parentKey;
+      let parent: SidebarMenuNode | undefined;
+      while (parentKey && !seen.has(parentKey)) {
+        seen.add(parentKey);
+        parent = nodes.get(parentKey);
+        if (parent) break;
+        parentKey = byKey.get(parentKey)?.parentKey ?? null;
+      }
+      node.parentKey = parent ? parent.key : null;
+      if (parent) parent.children.push(node);
+      else roots.push(node);
+    }
+    const tickOf = (n: SidebarMenuNode): number =>
+      tickIndex.get(n.key) ??
+      Math.min(...n.children.map(tickOf), Number.POSITIVE_INFINITY);
+    const sortChildren = (list: SidebarMenuNode[]) => {
+      list.sort((a, b) =>
+        a.order - b.order ||
+        (tickIndex.get(a.key) ?? Number.POSITIVE_INFINITY) -
+          (tickIndex.get(b.key) ?? Number.POSITIVE_INFINITY));
+      for (const n of list) sortChildren(n.children);
+    };
+    for (const root of roots) sortChildren(root.children);
+    // Roots keep tick order (flat menus render exactly as before).
+    roots.sort((a, b) => tickOf(a) - tickOf(b) || a.order - b.order);
+    return roots;
   }
 
   /** Validate tick selections against live permission/menu keys. */

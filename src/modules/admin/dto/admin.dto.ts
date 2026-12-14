@@ -1,7 +1,7 @@
 import { Type } from "class-transformer";
 import {
-  IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString,
-  Matches, MaxLength, Min, MinLength,
+  IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString,
+  Matches, MaxLength, Min, MinLength, ValidateNested,
 } from "class-validator";
 
 const KEY = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
@@ -83,14 +83,20 @@ export class AdminUpdatePermissionDto {
   @IsOptional() @IsString() description?: string;
 }
 
+const MENU_ROUTE = /^(\/.*)?$/;
+
 export class AdminSidebarMenuDto {
   @IsString() @Matches(KEY, { message: "মেনুর key ইংরেজি অক্ষর/সংখ্যা/-/_ হতে হবে" }) @MaxLength(64) key!: string;
   @IsString() @MinLength(1) labelBn!: string;
   @IsString() @MinLength(1) labelEn!: string;
   @IsString() @MinLength(1) icon!: string;
-  @IsString() @Matches(/^\//, { message: "মেনুর route / দিয়ে শুরু হতে হবে" }) route!: string;
+  /** Empty/missing route = parent group header (nested menu). */
+  @IsOptional() @IsString() @Matches(MENU_ROUTE, { message: "মেনুর route / দিয়ে শুরু হতে হবে অথবা খালি (গ্রুপ) হতে হবে" }) route?: string;
   @Type(() => Number) @IsInt() @Min(0) order!: number;
   @IsBoolean() isActive!: boolean;
+  @IsOptional() @IsString() parentKey?: string | null;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(64) targetModule?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(64) visibility?: string;
 }
 
 export class AdminUpdateSidebarMenuDto {
@@ -98,9 +104,63 @@ export class AdminUpdateSidebarMenuDto {
   @IsOptional() @IsString() @MinLength(1) labelBn?: string;
   @IsOptional() @IsString() @MinLength(1) labelEn?: string;
   @IsOptional() @IsString() @MinLength(1) icon?: string;
-  @IsOptional() @IsString() @Matches(/^\//, { message: "মেনুর route / দিয়ে শুরু হতে হবে" }) route?: string;
+  /** Route "" turns the menu into a group header. */
+  @IsOptional() @IsString() @Matches(MENU_ROUTE, { message: "মেনুর route / দিয়ে শুরু হতে হবে অথবা খালি (গ্রুপ) হতে হবে" }) route?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) order?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsString() parentKey?: string | null;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(64) targetModule?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(64) visibility?: string;
+}
+
+export class AdminSidebarMenuReorderItemDto {
+  @IsString() @MinLength(1) key!: string;
+  @IsOptional() @IsString() parentKey?: string | null;
+  @Type(() => Number) @IsInt() @Min(0) order!: number;
+}
+
+export class AdminSidebarMenuReorderDto {
+  @IsArray() @ValidateNested({ each: true })
+  @Type(() => AdminSidebarMenuReorderItemDto)
+  items!: AdminSidebarMenuReorderItemDto[];
+}
+
+export class AdminSubscriptionPlanDto {
+  @IsString() @MinLength(1) @MaxLength(255) nameBn!: string;
+  @IsString() @MinLength(1) @MaxLength(255) nameEn!: string;
+  @IsOptional() @IsString() descriptionBn?: string | null;
+  @IsOptional() @IsString() descriptionEn?: string | null;
+  @Type(() => Number) @IsNumber() @Min(0) priceBdt!: number;
+  @Type(() => Number) @IsInt() @Min(1) durationValue!: number;
+  @IsIn(["days", "months", "years"]) durationUnit!: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) featuresBn?: string[];
+  @IsOptional() @IsArray() @IsString({ each: true }) featuresEn?: string[];
+  @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsBoolean() isHighlighted?: boolean;
+  @IsOptional() @IsBoolean() showOnPackagesPage?: boolean;
+  @IsOptional() @IsBoolean() showOnLanding?: boolean;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) order?: number;
+}
+
+export class AdminUpdateSubscriptionPlanDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(255) nameBn?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(255) nameEn?: string;
+  @IsOptional() @IsString() descriptionBn?: string | null;
+  @IsOptional() @IsString() descriptionEn?: string | null;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) priceBdt?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) durationValue?: number;
+  @IsOptional() @IsIn(["days", "months", "years"]) durationUnit?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) featuresBn?: string[];
+  @IsOptional() @IsArray() @IsString({ each: true }) featuresEn?: string[];
+  @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsBoolean() isHighlighted?: boolean;
+  @IsOptional() @IsBoolean() showOnPackagesPage?: boolean;
+  @IsOptional() @IsBoolean() showOnLanding?: boolean;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) order?: number;
+}
+
+export class AdminSubscriptionPlanStatusDto {
+  @IsBoolean() isActive!: boolean;
 }
 
 /** Multipart: order/isActive arrive as strings. */

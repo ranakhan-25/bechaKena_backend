@@ -1,5 +1,5 @@
 /**
- * Seed catalogue (user rules, 2026-12-14): the 78 granular
+ * Seed catalogue (user rules, 2026-12-14): the 83 granular
  * module.action permissions with bn/en labels, built-in role
  * defaults, default sidebar menus per role and the default
  * categories. Mirrors the frontend seed config
@@ -477,6 +477,36 @@ export const PERMISSION_CATALOGUE: PermissionSeed[] = [
     "nameBn": "নিজের হিসাব দেখা",
     "nameEn": "View own account",
     "module": "account"
+  },
+  {
+    "key": "subscription.view",
+    "nameBn": "সাবস্ক্রিপশন প্ল্যান দেখা",
+    "nameEn": "View subscription plans",
+    "module": "subscription"
+  },
+  {
+    "key": "subscription.create",
+    "nameBn": "সাবস্ক্রিপশন প্ল্যান তৈরি",
+    "nameEn": "Create subscription plan",
+    "module": "subscription"
+  },
+  {
+    "key": "subscription.update",
+    "nameBn": "সাবস্ক্রিপশন প্ল্যান আপডেট",
+    "nameEn": "Update subscription plan",
+    "module": "subscription"
+  },
+  {
+    "key": "subscription.delete",
+    "nameBn": "সাবস্ক্রিপশন প্ল্যান মুছে ফেলা",
+    "nameEn": "Delete subscription plan",
+    "module": "subscription"
+  },
+  {
+    "key": "subscription.restore",
+    "nameBn": "সাবস্ক্রিপশন প্ল্যান রিস্টোর",
+    "nameEn": "Restore subscription plan",
+    "module": "subscription"
   }
 ];
 
@@ -632,11 +662,20 @@ export const DEFAULT_PERMISSIONS_BY_ROLE: Record<string, string[]> = {
     "cms.update",
     "complaint.view",
     "complaint.resolve",
-    "account.view"
+    "account.view",
+    "subscription.view",
+    "subscription.create",
+    "subscription.update",
+    "subscription.delete",
+    "subscription.restore"
   ]
 };
 
-export interface SidebarMenuSeed { key: string; labelBn: string; labelEn: string; icon: string; route: string; order: number }
+export interface SidebarMenuSeed {
+  key: string; labelBn: string; labelEn: string; icon: string;
+  route: string | null; order: number; parentKey: string | null;
+  targetModule: string; visibility: string;
+}
 export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
   {
     "key": "dashboard",
@@ -644,7 +683,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Dashboard",
     "icon": "dashboard",
     "route": "/dashboard",
-    "order": 1
+    "order": 1,
+    "parentKey": null,
+    "targetModule": "all",
+    "visibility": "all"
   },
   {
     "key": "products",
@@ -652,7 +694,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Products",
     "icon": "products",
     "route": "/dashboard/products",
-    "order": 2
+    "order": 2,
+    "parentKey": null,
+    "targetModule": "all",
+    "visibility": "all"
   },
   {
     "key": "stock",
@@ -660,7 +705,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Stock",
     "icon": "stock",
     "route": "/dashboard/stock",
-    "order": 3
+    "order": 3,
+    "parentKey": null,
+    "targetModule": "business",
+    "visibility": "all"
   },
   {
     "key": "orders",
@@ -668,7 +716,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Orders",
     "icon": "orders",
     "route": "/dashboard/orders",
-    "order": 4
+    "order": 4,
+    "parentKey": null,
+    "targetModule": "all",
+    "visibility": "all"
   },
   {
     "key": "sales",
@@ -676,7 +727,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Sales",
     "icon": "sales",
     "route": "/dashboard/sales",
-    "order": 5
+    "order": 5,
+    "parentKey": null,
+    "targetModule": "business",
+    "visibility": "all"
   },
   {
     "key": "expenses",
@@ -684,7 +738,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Expenses",
     "icon": "expenses",
     "route": "/dashboard/expenses",
-    "order": 6
+    "order": 6,
+    "parentKey": null,
+    "targetModule": "business",
+    "visibility": "all"
   },
   {
     "key": "customerLedger",
@@ -692,7 +749,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Customer credit ledger",
     "icon": "ledger",
     "route": "/dashboard/customerLedger",
-    "order": 7
+    "order": 7,
+    "parentKey": null,
+    "targetModule": "business",
+    "visibility": "all"
   },
   {
     "key": "creditors",
@@ -700,7 +760,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Creditors",
     "icon": "creditors",
     "route": "/dashboard/creditors",
-    "order": 8
+    "order": 8,
+    "parentKey": null,
+    "targetModule": "business",
+    "visibility": "all"
   },
   {
     "key": "employees",
@@ -708,7 +771,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Employees",
     "icon": "employees",
     "route": "/dashboard/employees",
-    "order": 9
+    "order": 9,
+    "parentKey": null,
+    "targetModule": "business",
+    "visibility": "all"
   },
   {
     "key": "myAccount",
@@ -716,7 +782,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "My account",
     "icon": "account",
     "route": "/dashboard/myAccount",
-    "order": 10
+    "order": 10,
+    "parentKey": null,
+    "targetModule": "customer",
+    "visibility": "all"
   },
   {
     "key": "businesses",
@@ -724,7 +793,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Businesses",
     "icon": "businesses",
     "route": "/dashboard/businesses",
-    "order": 11
+    "order": 11,
+    "parentKey": null,
+    "targetModule": "admin",
+    "visibility": "ADMIN"
   },
   {
     "key": "users",
@@ -732,7 +804,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Users",
     "icon": "users",
     "route": "/dashboard/users",
-    "order": 12
+    "order": 12,
+    "parentKey": null,
+    "targetModule": "admin",
+    "visibility": "ADMIN"
   },
   {
     "key": "rolesPermissions",
@@ -740,7 +815,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Roles & permissions",
     "icon": "roles",
     "route": "/dashboard/rolesPermissions",
-    "order": 13
+    "order": 13,
+    "parentKey": null,
+    "targetModule": "admin",
+    "visibility": "ADMIN"
   },
   {
     "key": "categories",
@@ -748,7 +826,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Categories",
     "icon": "categories",
     "route": "/dashboard/categories",
-    "order": 14
+    "order": 14,
+    "parentKey": null,
+    "targetModule": "admin",
+    "visibility": "ADMIN"
   },
   {
     "key": "markets",
@@ -756,7 +837,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Markets",
     "icon": "markets",
     "route": "/dashboard/markets",
-    "order": 15
+    "order": 15,
+    "parentKey": null,
+    "targetModule": "admin",
+    "visibility": "ADMIN"
   },
   {
     "key": "disputes",
@@ -764,7 +848,21 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Complaints & disputes",
     "icon": "disputes",
     "route": "/dashboard/disputes",
-    "order": 16
+    "order": 16,
+    "parentKey": null,
+    "targetModule": "admin",
+    "visibility": "ADMIN"
+  },
+  {
+    "key": "subscriptionPlans",
+    "labelBn": "সাবস্ক্রিপশন প্ল্যান",
+    "labelEn": "Subscription Plans",
+    "icon": "plans",
+    "route": "/dashboard/subscription-plans",
+    "order": 9,
+    "parentKey": null,
+    "targetModule": "admin",
+    "visibility": "ADMIN"
   },
   {
     "key": "ledger",
@@ -772,7 +870,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Credit ledger",
     "icon": "ledger",
     "route": "/dashboard/ledger",
-    "order": 17
+    "order": 17,
+    "parentKey": null,
+    "targetModule": "employee",
+    "visibility": "all"
   },
   {
     "key": "mySalary",
@@ -780,7 +881,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "My account & salary",
     "icon": "account",
     "route": "/dashboard/mySalary",
-    "order": 18
+    "order": 18,
+    "parentKey": null,
+    "targetModule": "employee",
+    "visibility": "all"
   },
   {
     "key": "settings",
@@ -788,7 +892,10 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "labelEn": "Settings",
     "icon": "settings",
     "route": "/settings",
-    "order": 19
+    "order": 19,
+    "parentKey": null,
+    "targetModule": "all",
+    "visibility": "all"
   }
 ];
 
@@ -820,6 +927,7 @@ export const DEFAULT_MENUS_BY_ROLE: Record<string, string[]> = {
     "categories",
     "markets",
     "disputes",
+    "subscriptionPlans",
     "settings"
   ],
   "EMPLOYEE": [
