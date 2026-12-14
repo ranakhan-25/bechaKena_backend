@@ -24,6 +24,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
     let details: unknown;
+    let code: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -33,6 +34,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       } else if (body && typeof body === 'object') {
         const record = body as Record<string, unknown>;
         const rawMessage = record.message;
+        if (typeof record.code === 'string') code = record.code;
         if (Array.isArray(rawMessage)) {
           message = 'Validation failed';
           details = rawMessage;
@@ -50,7 +52,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     response.status(status).json({
       success: false,
       error: {
-        code: HttpStatus[status] ?? 'ERROR',
+        code: code ?? HttpStatus[status] ?? 'ERROR',
         message,
         ...(details !== undefined ? { details } : {}),
       },

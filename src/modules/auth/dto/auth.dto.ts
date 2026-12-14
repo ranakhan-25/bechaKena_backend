@@ -22,19 +22,20 @@ export class RegisterDto {
 export class LoginDto {
   @ApiProperty() @IsString() identifier!: string;
   @ApiProperty() @IsString() password!: string;
-  @ApiProperty({ enum: Role }) @IsEnum(Role) role!: Role;
+  /** Built-in role key or admin-created dynamic role key. */
+  @ApiProperty() @IsString() @MinLength(1) role!: string;
 }
 export class SendOtpDto {
   @ApiProperty() @IsString() phone!: string;
   @ApiProperty({ enum: OtpPurpose }) @IsEnum(OtpPurpose) purpose!: OtpPurpose;
-  @ApiPropertyOptional({ enum: Role }) @IsOptional() @IsEnum(Role) role?: Role;
+  @ApiPropertyOptional() @IsOptional() @IsString() role?: string;
 }
 export class VerifyOtpDto extends SendOtpDto {
   @ApiProperty() @IsString() otp!: string;
 }
 export class ForgotPasswordDto {
   @ApiProperty() @IsString() identifier!: string;
-  @ApiProperty({ enum: Role }) @IsEnum(Role) role!: Role;
+  @ApiProperty() @IsString() @MinLength(1) role!: string;
 }
 export class ResetPasswordDto extends ForgotPasswordDto {
   @ApiProperty() @IsString() otp!: string;

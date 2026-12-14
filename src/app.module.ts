@@ -4,12 +4,16 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { PermissionGuard } from './common/guards/permission.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { StaffPermissionsGuard } from './common/guards/staff-permissions.guard';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { validateEnv } from './config/env.schema';
 import { DatabaseModule } from './database/database.module';
+import { AccessModule } from './modules/access/access.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CatalogModule } from './modules/catalog/catalog.module';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { HealthModule } from './modules/health/health.module';
@@ -21,7 +25,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
  * added here as they are built — see README for the planned structure.
  *
  * Global guard order matters: rate limit -> authentication (JWT) ->
- * role -> staff permissions. Ownership is checked inside services.
+ * role -> granular permission -> staff permissions. Ownership is
+ * checked inside services.
  */
 @Module({
   imports: [
@@ -31,7 +36,10 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     }),
     DatabaseModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    AccessModule,
     AuthModule,
+    CatalogModule,
+    AdminModule,
     EmployeesModule,
     NotificationsModule,
     HealthModule,
@@ -40,6 +48,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
     { provide: APP_GUARD, useClass: StaffPermissionsGuard },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },

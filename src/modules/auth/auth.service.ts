@@ -17,6 +17,7 @@ import type { ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto, SendOt
 import { OtpDeliveryService } from "./otp-delivery.service";
 import { OtpService } from "./otp.service";
 import { TokenService } from "./token.service";
+import { AccessService } from "../access/access.service";
 
 export interface UploadedFiles { image?: Express.Multer.File[]; businessImage?: Express.Multer.File[]; businessVideo?: Express.Multer.File[] }
 
@@ -32,6 +33,7 @@ export class AuthService {
     @InjectModel(Business) private readonly businesses: typeof Business,
     @InjectModel(EmployeeJoinRequest) private readonly joins: typeof EmployeeJoinRequest,
     @InjectModel(Notification) private readonly notifications: typeof Notification,
+    private readonly access: AccessService,
   ) {}
 
   private fileUrl(file?: Express.Multer.File): string | null {
@@ -41,10 +43,15 @@ export class AuthService {
   }
 
   async toSessionUser(user: User): Promise<SessionUser> {
-    const out: SessionUser = { id: user.id, name: user.name, phone: user.phone, email: user.email, role: user.role, imageUrl: user.imageUrl ?? null };
+    const [permissions, menus] = await Promise.all([
+      this.access.effectivePermissions(user), this.access.effectiveMenus(user),
+    ]);
+    const out: SessionUser = { id: user.id, name: user.name, phone: user.phone, email: user.email, role: user.role, imageUrl: user.imageUrl ?? null, permissions, menus };
     if (user.businessId) out.shopId = user.businessId;
     if (user.role === Role.SHOPKEEPER) {
-      const b = await this.businesses.findOne({ where: { ownerId: user.id } });
+      const b = (user.businessId
+        ? await this.businesses.findOne({ where: { id: user.businessId, ownerId: user.id } })
+        : null) ?? await this.businesses.findOne({ where: { ownerId: user.id }, order: [["createdAt", "ASC"]] });
       if (b) {
         out.shopId = b.id;
         out.business = { name: b.name, category: b.category, ownerName: b.ownerName, phone: b.phone, location: b.location, imageUrl: b.imageUrl, videoUrl: b.videoUrl, videoName: b.videoName };
@@ -68,15 +75,35 @@ export class AuthService {
     return out;
   }
 
-  private assertEmployeeCanLogin(user: User): void {
-    if (user.role !== Role.EMPLOYEE) return;
-    if (user.status === UserStatus.PENDING_APPROVAL)
-      throw new ForbiddenException("আপনার কর্মচারী অনুরোধ মালিকের অনুমোদনের অপেক্ষায় আছে");
+  /**
+   * Login gate (user rules, 2026-12-13/14): banned and rejected
+   * accounts cannot log in (403 ACCOUNT_BANNED / ACCOUNT_REJECTED
+   * so the frontend shows the big centre modal); a pending
+   * কর্মচারী waits for the owner approval.
+   */
+  assertAccountCanLogin(user: User): void {
+    if (user.status === UserStatus.BANNED)
+      throw new ForbiddenException({
+        code: "ACCOUNT_BANNED",
+        message: "আপনার অ্যাকাউন্ট ব্যান করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন।",
+      });
     if (user.status === UserStatus.REJECTED)
-      throw new ForbiddenException("মালিক আপনার কর্মচারী অনুরোধ প্রত্যাখ্যান করেছেন");
+      throw new ForbiddenException({
+        code: "ACCOUNT_REJECTED",
+        message: user.role === Role.EMPLOYEE
+          ? "মালিক আপনার কর্মচারী অনুরোধ প্রত্যাখ্যান করেছেন"
+          : "আপনার অ্যাকাউন্ট প্রত্যাখ্যান করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন।",
+      });
+    if (user.role === Role.EMPLOYEE && user.status === UserStatus.PENDING_APPROVAL)
+      throw new ForbiddenException("আপনার কর্মচারী অনুরোধ মালিকের অনুমোদনের অপেক্ষায় আছে");
+    if (user.status === UserStatus.PENDING)
+      throw new ForbiddenException({
+        code: "ACCOUNT_PENDING",
+        message: "আপনার অ্যাকাউন্ট অনুমোদনের অপেক্ষায় আছে",
+      });
   }
 
-  private async findByIdentifier(identifier: string, role: Role): Promise<User | null> {
+  private async findByIdentifier(identifier: string, role: string): Promise<User | null> {
     const id = identifier.trim();
     if (isEmail(id)) return this.users.findOne({ where: { email: normaliseEmail(id), role } });
     const phone = normalisePhone(id);
@@ -129,6 +156,7 @@ export class AuthService {
         phone: businessPhone, location: dto.businessLocation!.trim(),
         imageUrl: this.fileUrl(files.businessImage?.[0]), videoUrl: this.fileUrl(files.businessVideo?.[0]),
         videoName: files.businessVideo?.[0]?.originalname ?? null,
+        status: "approved", creatorId: u.id, creatorRole: Role.SHOPKEEPER,
       } as never, { transaction: t });
       await u.update({ sellerId: u.id, businessId: b.id }, { transaction: t });
       return u;
@@ -152,7 +180,7 @@ export class AuthService {
       business = await this.businesses.findOne({ where: { ownerId: seller.id } });
     } else if (businessPhone) {
       business = await this.businesses.findOne({ where: { phone: businessPhone } });
-      if (business) seller = await this.users.findByPk(business.ownerId);
+      if (business?.ownerId) seller = await this.users.findByPk(business.ownerId);
       if (!seller) seller = await this.users.findOne({ where: { phone: businessPhone, role: Role.SHOPKEEPER } });
       if (seller && !business) business = await this.businesses.findOne({ where: { ownerId: seller.id } });
     }
@@ -195,7 +223,7 @@ export class AuthService {
     if (!user.passwordHash) throw new UnauthorizedException("এই অ্যাকাউন্ট Google দিয়ে তৈরি, Google দিয়ে লগইন করুন");
     if (!(await bcrypt.compare(dto.password, user.passwordHash)))
       throw new UnauthorizedException("পাসওয়ার্ড মেলেনি");
-    this.assertEmployeeCanLogin(user);
+    this.assertAccountCanLogin(user);
     await this.tokens.issueCookies(res, user, req);
     return { user: await this.toSessionUser(user) };
   }
@@ -218,8 +246,8 @@ export class AuthService {
       if (!phone || !dto.role) throw new BadRequestException("সঠিক মোবাইল নম্বর ও ভূমিকা দিন");
       const user = await this.users.findOne({ where: { phone, role: dto.role } });
       if (!user) throw new NotFoundException("এই নম্বরে এই ভূমিকায় অ্যাকাউন্ট পাওয়া যায়নি");
-      this.assertEmployeeCanLogin(user);
-      const r = await this.otp.issue({ target: phone, channel: "phone", purpose: OtpPurpose.LOGIN, role: dto.role, userId: user.id });
+      this.assertAccountCanLogin(user);
+      const r = await this.otp.issue({ target: phone, channel: "phone", purpose: OtpPurpose.LOGIN, role: dto.role as Role, userId: user.id });
       return { otpSent: true as const, resendAfterSeconds: r.resendAfterSeconds };
     }
     throw new BadRequestException("পাসওয়ার্ড ভুলে গেলে forgot-password ব্যবহার করুন");
@@ -248,10 +276,10 @@ export class AuthService {
     if (dto.purpose === OtpPurpose.LOGIN) {
       const phone = normalisePhone(dto.phone);
       if (!phone || !dto.role) throw new BadRequestException("সঠিক মোবাইল নম্বর ও ভূমিকা দিন");
-      const record = await this.otp.verify({ target: phone, purpose: OtpPurpose.LOGIN, role: dto.role, code: dto.otp });
+      const record = await this.otp.verify({ target: phone, purpose: OtpPurpose.LOGIN, role: dto.role as Role, code: dto.otp });
       const user = record.userId ? await this.users.findByPk(record.userId) : await this.users.findOne({ where: { phone, role: dto.role } });
       if (!user) throw new NotFoundException("অ্যাকাউন্ট পাওয়া যায়নি");
-      this.assertEmployeeCanLogin(user);
+      this.assertAccountCanLogin(user);
       await this.tokens.issueCookies(res, user, req);
       return { user: await this.toSessionUser(user) };
     }
@@ -264,7 +292,7 @@ export class AuthService {
     if (user) {
       const viaEmail = isEmail(dto.identifier);
       const target = viaEmail ? user.email : user.phone;
-      await this.otp.issue({ target, channel: viaEmail ? "email" : "phone", purpose: OtpPurpose.PASSWORD_RESET, role: dto.role, userId: user.id });
+      await this.otp.issue({ target, channel: viaEmail ? "email" : "phone", purpose: OtpPurpose.PASSWORD_RESET, role: dto.role as Role, userId: user.id });
     }
     return { otpSent: true as const, resendAfterSeconds: this.config.get("OTP_RESEND_COOLDOWN_SECONDS", { infer: true }) };
   }
@@ -273,7 +301,7 @@ export class AuthService {
     const user = await this.findByIdentifier(dto.identifier, dto.role);
     if (!user) throw new NotFoundException("অ্যাকাউন্ট পাওয়া যায়নি");
     const target = isEmail(dto.identifier) ? user.email : user.phone;
-    await this.otp.verify({ target, purpose: OtpPurpose.PASSWORD_RESET, role: dto.role, code: dto.otp });
+    await this.otp.verify({ target, purpose: OtpPurpose.PASSWORD_RESET, role: dto.role as Role, code: dto.otp });
     await user.update({ passwordHash: await bcrypt.hash(dto.newPassword, 12) });
     await this.tokens.revokeAll(user.id);
     return { message: "পাসওয়ার্ড বদলানো হয়েছে, নতুন পাসওয়ার্ড দিয়ে লগইন করুন" };
@@ -282,7 +310,7 @@ export class AuthService {
   async me(userId: string): Promise<SessionUser> {
     const user = await this.users.findByPk(userId);
     if (!user) throw new UnauthorizedException("সেশন শেষ হয়ে গেছে, আবার লগইন করুন");
-    this.assertEmployeeCanLogin(user);
+    this.assertAccountCanLogin(user);
     return this.toSessionUser(user);
   }
 
@@ -290,7 +318,7 @@ export class AuthService {
     const userId = await this.tokens.rotate(req);
     const user = await this.users.findByPk(userId);
     if (!user) { this.tokens.clearCookies(res); throw new UnauthorizedException("সেশন শেষ হয়ে গেছে, আবার লগইন করুন"); }
-    this.assertEmployeeCanLogin(user);
+    this.assertAccountCanLogin(user);
     await this.tokens.issueCookies(res, user, req);
     return { user: await this.toSessionUser(user) };
   }
@@ -324,7 +352,7 @@ export class AuthService {
       } as never);
       if (role === Role.SHOPKEEPER) await user.update({ sellerId: user.id });
     }
-    this.assertEmployeeCanLogin(user);
+    this.assertAccountCanLogin(user);
     await this.tokens.issueCookies(res, user, req);
     return user;
   }

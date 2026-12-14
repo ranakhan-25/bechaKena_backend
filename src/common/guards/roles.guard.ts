@@ -8,7 +8,6 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 
-import type { Role } from '../constants/roles';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import type { AuthenticatedUser } from '../types/authenticated-user';
 
@@ -23,7 +22,7 @@ export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES_KEY, [
+    const requiredRoles = this.reflector.getAllAndOverride<string[] | undefined>(ROLES_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
@@ -34,10 +33,10 @@ export class RolesGuard implements CanActivate {
       .switchToHttp()
       .getRequest<Request & { user?: AuthenticatedUser }>();
     if (!request.user) {
-      throw new UnauthorizedException('Login required');
+      throw new UnauthorizedException('আগে লগইন করুন');
     }
     if (!requiredRoles.includes(request.user.role)) {
-      throw new ForbiddenException('You do not have access to this resource');
+      throw new ForbiddenException('এই কাজের জন্য আপনার রোলের অনুমতি নেই');
     }
     return true;
   }

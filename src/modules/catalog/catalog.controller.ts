@@ -1,0 +1,136 @@
+import {
+  Body, Controller, Get, Param, Post, Query, UploadedFiles, UseInterceptors,
+} from "@nestjs/common";
+import { FileFieldsInterceptor } from "@nestjs/platform-express";
+import { ApiConsumes, ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { Role } from "../../common/constants/roles";
+import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { Public } from "../../common/decorators/public.decorator";
+import { RequirePermission } from "../../common/decorators/require-permission.decorator";
+import { Roles } from "../../common/decorators/roles.decorator";
+import type { AuthenticatedUser } from "../../common/types/authenticated-user";
+import { catalogUploadOptions } from "../../common/utils/upload";
+import { CatalogService, type BusinessFiles, type MarketFiles, type ProductFiles } from "./catalog.service";
+import {
+  ContactDto, CreateBusinessDto, CreateMarketDto, CreateProductDto, PublicListQueryDto,
+} from "./dto/catalog.dto";
+
+@ApiTags("products")
+@Controller("products")
+export class ProductsController {
+  constructor(private readonly catalog: CatalogService) {}
+
+  @Public() @Get()
+  @ApiOperation({ summary: "Public products (active only, public fields; search/location/category)" })
+  list(@Query() q: PublicListQueryDto) { return this.catalog.listPublicProducts(q); }
+
+  @Get("mine") @ApiCookieAuth()
+  @ApiOperation({ summary: "Own products (ব্যবসায়ী / own-shop কর্মচারী)" })
+  mine(@CurrentUser() user: AuthenticatedUser) { return this.catalog.myProducts(user); }
+
+  @Public() @Get(":id")
+  @ApiOperation({ summary: "Public product details (active only)" })
+  details(@Param("id") id: string) { return this.catalog.publicProduct(id); }
+
+  @Post() @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("product.create")
+  @ApiConsumes("multipart/form-data")
+  @ApiOperation({ summary: "ব্যবসায়ী adds a product to his own business (1–5 images, variants)" })
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 5 }], catalogUploadOptions))
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateProductDto,
+    @UploadedFiles() files: ProductFiles,
+  ) { return this.catalog.createProduct(user, dto, files ?? {}); }
+}
+
+@ApiTags("businesses")
+@Controller("businesses")
+export class BusinessesController {
+  constructor(private readonly catalog: CatalogService) {}
+
+  @Public() @Get()
+  @ApiOperation({ summary: "Public businesses (approved only, public fields)" })
+  list(@Query() q: PublicListQueryDto) { return this.catalog.listPublicBusinesses(q); }
+
+  @Get("mine") @ApiCookieAuth()
+  @ApiOperation({ summary: "Own businesses with honest status" })
+  mine(@CurrentUser() user: AuthenticatedUser) { return this.catalog.myBusinesses(user); }
+
+  @Public() @Get(":id")
+  @ApiOperation({ summary: "Public business details (approved only)" })
+  details(@Param("id") id: string) { return this.catalog.publicBusiness(id); }
+
+  @Post() @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("business.create")
+  @ApiConsumes("multipart/form-data")
+  @ApiOperation({ summary: "ব্যবসায়ী creates a business (ব্যবসার তথ্য, photo required, video optional)" })
+  @UseInterceptors(FileFieldsInterceptor([
+    { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
+  ], catalogUploadOptions))
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateBusinessDto,
+    @UploadedFiles() files: BusinessFiles,
+  ) { return this.catalog.createBusiness(user, dto, files ?? {}); }
+}
+
+@ApiTags("markets")
+@Controller("markets")
+export class MarketsController {
+  constructor(private readonly catalog: CatalogService) {}
+
+  @Public() @Get()
+  @ApiOperation({ summary: "Public markets (approved only)" })
+  list(@Query() q: PublicListQueryDto) { return this.catalog.listPublicMarkets(q); }
+
+  @Post("requests") @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("market.request")
+  @ApiConsumes("multipart/form-data")
+  @ApiOperation({ summary: "ব্যবসায়ী sends a market creation REQUEST (pending until admin approves)" })
+  @UseInterceptors(FileFieldsInterceptor([{ name: "image", maxCount: 1 }], catalogUploadOptions))
+  request(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateMarketDto,
+    @UploadedFiles() files: MarketFiles,
+  ) { return this.catalog.requestMarket(user, dto, files ?? {}); }
+
+  @Get("requests/mine") @ApiCookieAuth()
+  @ApiOperation({ summary: "Own market requests with status" })
+  myRequests(@CurrentUser() user: AuthenticatedUser) {
+    return this.catalog.myMarketRequests(user);
+  }
+
+  @Get("requests") @ApiCookieAuth() @Roles(Role.ADMIN) @RequirePermission("market.approve")
+  @ApiOperation({ summary: "Admin: all market requests (pending + decided, newest first)" })
+  requests() { return this.catalog.listMarketRequestsForAdmin(); }
+
+  @Post("requests/:id/approve") @ApiCookieAuth() @Roles(Role.ADMIN) @RequirePermission("market.approve")
+  approve(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+    return this.catalog.decideMarketRequest(user, id, true);
+  }
+
+  @Post("requests/:id/reject") @ApiCookieAuth() @Roles(Role.ADMIN) @RequirePermission("market.approve")
+  reject(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+    return this.catalog.decideMarketRequest(user, id, false);
+  }
+
+  @Public() @Get(":id")
+  @ApiOperation({ summary: "Public market details with its approved businesses" })
+  details(@Param("id") id: string) { return this.catalog.publicMarket(id); }
+}
+
+@ApiTags("public")
+@Controller()
+export class PublicController {
+  constructor(private readonly catalog: CatalogService) {}
+
+  @Public() @Get("public/stats")
+  @ApiOperation({ summary: "Landing hero counts (real approved/active totals)" })
+  stats() { return this.catalog.publicStats(); }
+
+  @Public() @Get("categories")
+  @ApiOperation({ summary: "Public active categories (admin-managed)" })
+  categories() { return this.catalog.listPublicCategories(); }
+
+  @Public() @Post("contact")
+  @ApiOperation({ summary: "Contact message (stored + admin notified)" })
+  contact(@Body() dto: ContactDto) { return this.catalog.contact(dto); }
+}

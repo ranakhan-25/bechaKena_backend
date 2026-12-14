@@ -1,0 +1,121 @@
+import type { Business } from "../../database/models/business.model";
+import type { Category } from "../../database/models/category.model";
+import type { Market } from "../../database/models/market.model";
+import type { Product } from "../../database/models/product.model";
+import type { User } from "../../database/models/user.model";
+
+/** Shared response shaping — one place, matches frontend types. */
+export const iso = (d: Date | string | null | undefined): string | null =>
+  d ? new Date(d).toISOString() : null;
+export const createdIso = (m: { get(k: string): unknown }): string =>
+  new Date(m.get("createdAt") as Date).toISOString();
+export const updatedIso = (m: { get(k: string): unknown }): string | null =>
+  iso(m.get("updatedAt") as Date | null);
+export const isDeleted = (m: { get(k: string): unknown }): boolean =>
+  Boolean(m.get("deletedAt"));
+
+export function shapeCategory(c: Category, counts?: { productCount: number; businessCount: number }) {
+  return {
+    key: c.key, nameBn: c.nameBn, nameEn: c.nameEn,
+    description: c.description ?? null, parentKey: c.parentKey ?? null,
+    icon: c.icon ?? null, imageUrl: c.imageUrl ?? null,
+    order: c.order, isActive: c.isActive,
+    status: isDeleted(c) ? "deleted" : c.isActive ? "active" : "inactive",
+    productCount: counts?.productCount ?? 0,
+    businessCount: counts?.businessCount ?? 0,
+  };
+}
+
+export function shapeAdminUser(
+  u: User, extra?: { businessName?: string | null; permissions?: string[]; menus?: string[] },
+) {
+  return {
+    id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role,
+    status: isDeleted(u)
+      ? "deleted"
+      : u.status === "pending_approval"
+        ? "pending"
+        : u.status,
+    image: u.imageUrl ?? null,
+    businessName: extra?.businessName ?? null,
+    permissions: extra?.permissions ?? u.permissions ?? undefined,
+    menus: extra?.menus ?? u.menus ?? undefined,
+    createdAt: createdIso(u), updatedAt: updatedIso(u),
+  };
+}
+
+export interface ManagedExtra {
+  ownerName?: string | null; businessName?: string | null;
+  ownerEmail?: string | null; ownerPhone?: string | null;
+  businessCount?: number; creatorName?: string | null;
+}
+
+export function shapeManagedProduct(p: Product, extra: ManagedExtra = {}) {
+  return {
+    id: p.id, name: p.name,
+    status: isDeleted(p) ? "deleted" : p.status,
+    image: p.images?.[0] ?? null, images: p.images ?? [],
+    ownerName: extra.ownerName ?? null, businessName: extra.businessName ?? null,
+    location: null, retailPrice: Number(p.retailPrice),
+    wholesalePrice: Number(p.wholesalePrice), stockQuantity: p.stockQuantity,
+    category: p.category, description: p.description,
+    ownerEmail: extra.ownerEmail ?? null, ownerPhone: extra.ownerPhone ?? null,
+    ownerId: p.ownerId ?? null, businessId: p.businessId ?? null,
+    creatorId: p.creatorId ?? null, creatorName: extra.creatorName ?? null,
+    creatorRole: p.creatorRole ?? null, contactPhone: null,
+    createdAt: createdIso(p), updatedAt: updatedIso(p),
+  };
+}
+
+export function shapeManagedBusiness(b: Business, extra: ManagedExtra = {}) {
+  return {
+    id: b.id, name: b.name,
+    status: isDeleted(b) ? "deleted" : b.status,
+    image: b.imageUrl ?? null, videoUrl: b.videoUrl ?? null,
+    ownerName: b.ownerName, businessName: b.name, location: b.location,
+    retailPrice: null, category: b.category, description: null,
+    ownerEmail: extra.ownerEmail ?? null, ownerPhone: b.phone,
+    ownerId: b.ownerId ?? null, marketId: b.marketId ?? null,
+    creatorId: b.creatorId ?? b.ownerId ?? null,
+    creatorName: extra.creatorName ?? b.ownerName,
+    creatorRole: b.creatorRole ?? null, contactPhone: b.phone,
+    createdAt: createdIso(b), updatedAt: updatedIso(b),
+  };
+}
+
+export function shapeManagedMarket(m: Market, extra: ManagedExtra = {}) {
+  return {
+    id: m.id, name: m.name,
+    status: isDeleted(m) ? "deleted" : m.status,
+    requestStatus: m.status, source: m.source,
+    image: m.imageUrl ?? null,
+    ownerName: extra.ownerName ?? null, businessName: extra.businessName ?? null,
+    location: m.location, retailPrice: null, category: null,
+    description: m.description,
+    ownerEmail: extra.ownerEmail ?? null, ownerPhone: extra.ownerPhone ?? null,
+    ownerId: m.creatorId ?? null, businessId: m.businessId ?? null,
+    businessCount: extra.businessCount ?? 0,
+    creatorId: m.creatorId ?? null, creatorName: extra.creatorName ?? null,
+    creatorRole: m.creatorRole ?? null, contactPhone: m.contactPhone ?? null,
+    createdAt: createdIso(m), updatedAt: updatedIso(m),
+  };
+}
+
+export function shapeMarketRequest(
+  m: Market, extra: { requesterName?: string; businessName?: string },
+) {
+  return {
+    id: m.id,
+    requesterId: m.creatorId ?? "",
+    requesterName: extra.requesterName ?? "",
+    businessId: m.businessId ?? null,
+    businessName: extra.businessName,
+    name: m.name, location: m.location, description: m.description,
+    contactPhone: m.contactPhone ?? "",
+    imageUrl: m.imageUrl ?? null,
+    status: m.status === "suspended" ? "approved" : m.status,
+    requestedAt: iso(m.requestedAt) ?? createdIso(m),
+    decidedAt: iso(m.decidedAt),
+    decidedBy: m.decidedBy ?? null,
+  };
+}

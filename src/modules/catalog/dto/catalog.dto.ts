@@ -1,0 +1,77 @@
+import { Type } from "class-transformer";
+import {
+  IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional,
+  IsString, MaxLength, Min, MinLength,
+} from "class-validator";
+import { PaginationQueryDto } from "../../../common/dto/pagination-query.dto";
+
+export class PublicListQueryDto extends PaginationQueryDto {
+  @IsOptional() @IsString() search?: string;
+  @IsOptional() @IsString() location?: string;
+  @IsOptional() @IsString() category?: string;
+}
+
+export class CreateProductDto {
+  @IsString() @MinLength(2) @MaxLength(200) name!: string;
+  @IsString() @MinLength(1) category!: string;
+  @IsOptional() @IsString() description?: string;
+  @Type(() => Number) @IsNumber() @Min(0) retailPrice!: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) wholesalePrice?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) stockQuantity?: number;
+  /** JSON string: [{ size?, colour?, stockQuantity? }] */
+  @IsOptional() @IsString() variants?: string;
+  /** Admin create only: owner/business the product belongs to. */
+  @IsOptional() @IsString() ownerId?: string;
+  @IsOptional() @IsString() businessId?: string;
+}
+
+export class CreateBusinessDto {
+  @IsString() @MinLength(2) @MaxLength(200) businessName!: string;
+  @IsString() @MinLength(1) businessCategory!: string;
+  @IsString() @MinLength(2) ownerName!: string;
+  @IsString() businessPhone!: string;
+  @IsString() @MinLength(2) businessLocation!: string;
+  /** Admin create only: ব্যবসায়ী account the business belongs to. */
+  @IsOptional() @IsString() ownerId?: string;
+}
+
+export class CreateMarketDto {
+  @IsString() @MinLength(2) @MaxLength(200) name!: string;
+  @IsString() @MinLength(2) location!: string;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() contactPhone?: string;
+}
+
+export class ContactDto {
+  @IsString() @MinLength(2) name!: string;
+  @IsEmail() email!: string;
+  @IsOptional() @IsString() phone?: string;
+  @IsIn(["ORDER", "BUSINESS_ACCOUNT", "EMPLOYEE", "PAYMENT", "LEDGER", "OTHER"]) topic!: string;
+  @IsOptional() @IsString() orderNumber?: string;
+  @IsString() @MinLength(2) message!: string;
+  @IsOptional() @IsIn(["bn", "en"]) locale?: "bn" | "en";
+}
+
+export class AssignBusinessesDto {
+  @IsArray() @IsString({ each: true }) businessIds!: string[];
+}
+
+export class ManagedStatusDto {
+  @IsIn(["active", "approved", "pending", "suspended", "rejected"]) status!: string;
+}
+
+export class UpdateManagedDto {
+  @IsOptional() @IsString() @MinLength(2) name?: string;
+  @IsOptional() @IsString() location?: string;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) retailPrice?: number;
+  @IsOptional() @IsIn(["active", "approved", "pending", "suspended", "rejected", "deleted"]) status?: string;
+  @IsOptional() @IsString() category?: string;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) wholesalePrice?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) stockQuantity?: number;
+  @IsOptional() @IsString() contactPhone?: string;
+}
+
+export class BooleanStringDto {
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}

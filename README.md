@@ -143,6 +143,18 @@ bodies or localStorage. Base: `/api/v1`.
 | POST | `/employees/join-requests/:id/approve` / `reject` | owner only |
 | GET | `/notifications` | own notifications |
 | PATCH | `/notifications/:id/read` | mark own notification read |
+| GET | `/products` `/businesses` `/markets` (+`/:id`) | public, approved/active only, public fields |
+| POST | `/products` `/businesses` | ব্যবসায়ী create (role + granular permission, own business) |
+| POST | `/markets/requests` | ব্যবসায়ী market request (pending) |
+| GET | `/markets/requests` + `/:id/approve|reject` | admin decides; approved market goes live |
+| GET | `/categories` `/public/stats` `/roles` | public categories, real counts, login role list |
+| POST | `/contact` | contact message stored + admin notified |
+| GET | `/sidebar-menus` | dynamic sidebar for the logged-in user (role + per-user ticks) |
+| `/admin/*` | users (create any/dynamic role, ban/reject/restore/assign), roles, permissions, sidebar-menus, categories, products/businesses/markets CRUD + status/restore, market businesses | admin-only, permission-checked, soft delete + audit log |
+
+Dynamic roles/permissions/sidebar: role defaults + per-user tick
+override, enforced server-side on every action. Banned/rejected
+accounts cannot log in (`ACCOUNT_BANNED` / `ACCOUNT_REJECTED`).
 
 Identity uniqueness is per role: unique(email, role), unique(phone, role).
 Admin registration: production requires `ADMIN_REGISTER_SECRET`
@@ -158,7 +170,10 @@ to the server console only (never in a response).
 ```powershell
 Copy-Item .env.example .env   # fill DB_*, JWT_*, FRONTEND_URL, Google
 pnpm install
-pnpm migrate                  # creates auth tables (never sequelize.sync)
+pnpm migrate                  # auth + catalog/admin tables (never sequelize.sync)
+# On first boot the API seeds the 78 permissions, built-in roles,
+# sidebar menus and default categories idempotently (missing keys
+# only — admin edits/deletes are never overwritten).
 pnpm dev                      # http://localhost:5000/api/docs (Swagger, dev)
 pnpm migrate:undo             # undo last migration
 ```
