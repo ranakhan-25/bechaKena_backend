@@ -247,7 +247,11 @@ export class AdminAccessService {
       if (targets && !targets.includes(role.key)) continue;
       const menus = role.menus ?? [];
       if (menus.includes(key)) continue;
-      const at = menus.indexOf("settings");
+      const settingsAt = menus.indexOf("settings");
+      const adminSettingsAt = menus.indexOf("adminSettings");
+      const at = settingsAt >= 0 && adminSettingsAt >= 0
+        ? Math.min(settingsAt, adminSettingsAt)
+        : Math.max(settingsAt, adminSettingsAt);
       const next = at >= 0
         ? [...menus.slice(0, at), key, ...menus.slice(at)]
         : [...menus, key];

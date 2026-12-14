@@ -10,6 +10,9 @@ jest.mock("@nestjs/sequelize", () => ({
 jest.mock("../../database/models/site-setting.model", () => ({
   SiteSetting: class {},
 }));
+jest.mock("../../database/models/role.model", () => ({
+  RoleRecord: class {},
+}));
 jest.mock("../../common/utils/upload", () => ({
   assertImageSizes: jest.fn(),
   uploadedFileUrl: jest.fn(() => "http://localhost/uploads/x.jpg"),
@@ -45,8 +48,14 @@ describe("SiteSettingsService audience", () => {
       },
     ),
   };
+  const roleModel = {
+    findOne: jest.fn(async ({ where }: { where: { key: string } }) =>
+      where.key === "dynamic-role" ? { key: where.key } : null,
+    ),
+  };
   const service = new SiteSettingsService(
     model as never,
+    roleModel as never,
     { audit: jest.fn(async () => undefined) } as never,
     { get: jest.fn() } as never,
   );
@@ -78,6 +87,29 @@ describe("SiteSettingsService audience", () => {
       title: "guest",
     });
     expect((await service.get("landingSlider", "customer")).value).toBeNull();
+  });
+
+  it("dynamic role audience: own variant, guest fallback, unknown rejected", async () => {
+    // No variant saved yet -> guest fallback, exactValue null.
+    const before = await service.get("landingHero", "dynamic-role", true);
+    expect(before.value).toEqual({ title: "guest" });
+    expect(before.exactValue).toBeNull();
+    await service.save(admin, "landingHero", { title: "dynamic" }, "dynamic-role");
+    expect((await service.get("landingHero", "dynamic-role", true)).value).toEqual({
+      title: "dynamic",
+    });
+    // Unknown/deleted role: admin write/read rejected, public
+    // rendering falls back to guest instead of breaking.
+    await expect(
+      service.save(admin, "landingHero", { title: "x" }, "no-such-role"),
+    ).rejects.toThrow();
+    await expect(service.get("landingHero", "no-such-role", true)).rejects.toThrow();
+    expect((await service.get("landingHero", "no-such-role")).value).toEqual({
+      title: "guest",
+    });
+    await expect(
+      service.save(admin, "landingHero", { title: "x" }, "ADMIN"),
+    ).rejects.toThrow();
   });
 
   it("reset clears only that audience variant", async () => {

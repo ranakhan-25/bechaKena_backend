@@ -907,6 +907,17 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "parentKey": null,
     "targetModule": "all",
     "visibility": "all"
+  },
+  {
+    "key": "adminSettings",
+    "labelBn": "অ্যাডমিন সেটিংস",
+    "labelEn": "Admin Settings",
+    "icon": "settings",
+    "route": "/dashboard/adminSettings",
+    "order": 21,
+    "parentKey": null,
+    "targetModule": "admin",
+    "visibility": "ADMIN"
   }
 ];
 
@@ -940,7 +951,7 @@ export const DEFAULT_MENUS_BY_ROLE: Record<string, string[]> = {
     "categories",
     "markets",
     "disputes",
-    "settings"
+    "adminSettings"
   ],
   "EMPLOYEE": [
     "dashboard",

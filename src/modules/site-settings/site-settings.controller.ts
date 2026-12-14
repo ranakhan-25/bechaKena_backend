@@ -46,7 +46,7 @@ export class AdminSiteSettingsController {
 
   @Get(":key") @RequirePermission("settings.view")
   get(@Param("key") key: string, @Query("audience") audience?: string) {
-    return this.settings.get(key, audience);
+    return this.settings.get(key, audience, true);
   }
 
   @Put("landing-hero") @RequirePermission("settings.update")

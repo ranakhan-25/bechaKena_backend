@@ -99,6 +99,26 @@ export class AccessService implements OnModuleInit {
       )
         await existing.update({ route: m.route } as never);
     }
+    // Admin settings route fix (user, 2026-12-14): admin's
+    // settings menu is now adminSettings (/dashboard/adminSettings),
+    // not plain settings (/settings, other roles). Existing DBs:
+    // swap the tick in the ADMIN role and in admin users' per-user
+    // overrides. A soft-deleted adminSettings menu row is NOT
+    // resurrected (seed above inserts missing keys only, checked
+    // including soft-deleted rows); the tick then simply renders
+    // nothing until admin restores it.
+    const adminRole = await this.roles.findOne({ where: { key: "ADMIN" } });
+    if (adminRole?.menus?.includes("settings")) {
+      const next = [...new Set(adminRole.menus.map((k) => (k === "settings" ? "adminSettings" : k)))];
+      await adminRole.update({ menus: next } as never);
+    }
+    const adminUsers = await this.users.findAll({ where: { role: "ADMIN" } });
+    for (const u of adminUsers) {
+      if (u.menus?.includes("settings")) {
+        const next = [...new Set(u.menus.map((k) => (k === "settings" ? "adminSettings" : k)))];
+        await u.update({ menus: next } as never);
+      }
+    }
     for (const r of BUILT_IN_ROLES) {
       const existing = await this.roles.findOne({ where: { key: r.key }, paranoid: false });
       if (!existing) {
@@ -190,7 +210,7 @@ export class AccessService implements OnModuleInit {
         .filter((r) => (r.targetModule === "admin" || r.visibility === Role.ADMIN) && !ticked.includes(r.key))
         .sort((a, b) => a.order - b.order)
         .map((r) => r.key);
-      const at = ticked.indexOf("settings");
+      const at = ticked.indexOf("adminSettings");
       if (at >= 0) ticked.splice(at, 0, ...missing);
       else ticked.push(...missing);
     }

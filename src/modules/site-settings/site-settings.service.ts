@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectModel } from "@nestjs/sequelize";
 import type { Env } from "../../config/env.schema";
+import { RoleRecord } from "../../database/models/role.model";
 import { SiteSetting } from "../../database/models/site-setting.model";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { assertImageSizes, uploadedFileUrl } from "../../common/utils/upload";
@@ -40,6 +41,7 @@ export type SiteSettingKey = (typeof SITE_SETTING_KEYS)[number];
 export class SiteSettingsService {
   constructor(
     @InjectModel(SiteSetting) private readonly settings: typeof SiteSetting,
+    @InjectModel(RoleRecord) private readonly roles: typeof RoleRecord,
     private readonly access: AccessService,
     private readonly config: ConfigService<Env, true>,
   ) {}
@@ -59,10 +61,35 @@ export class SiteSettingsService {
    */
   assertAudience(audience?: string): string {
     const raw = (audience ?? "guest").trim() || "guest";
-    const value = raw === "all" ? "guest" : raw;
+    // Built-in role keys normalise to their short audience keys
+    // (existing saved variants); admin is never an audience.
+    const byRoleKey: Record<string, string> = {
+      all: "guest", CUSTOMER: "customer",
+      SHOPKEEPER: "business", EMPLOYEE: "employee",
+    };
+    const value = byRoleKey[raw] ?? raw;
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(value))
       throw new BadRequestException("অজানা audience");
     return value;
+  }
+
+  /**
+   * Dynamic audiences (user, 2026-12-14): guest + the built-in
+   * customer/business/employee variants + ANY admin-created role
+   * (audience key = role key), so a new role automatically gets
+   * its own settings tab/version. Unknown keys are rejected for
+   * admin read/write; public rendering falls back to guest so a
+   * deleted/renamed role never breaks the site.
+   */
+  private async resolveAudience(audience: string | undefined, strict: boolean): Promise<string> {
+    const value = this.assertAudience(audience);
+    if (["guest", "customer", "business", "employee"].includes(value)) return value;
+    if (value !== "ADMIN") {
+      const role = await this.roles.findOne({ where: { key: value } }).catch(() => null);
+      if (role) return value;
+    }
+    if (strict) throw new BadRequestException("অজানা audience");
+    return "guest";
   }
 
   /** Session role -> settings audience. Admin/guest see default. */
@@ -80,7 +107,9 @@ export class SiteSettingsService {
       case "":
         return "guest";
       default:
-        return this.assertAudience(role);
+        // Dynamic role key as-is; a malformed legacy value falls
+        // back to guest instead of breaking public rendering.
+        return /^[A-Za-z0-9_-]{1,64}$/.test(role) ? role : "guest";
     }
   }
 
@@ -93,9 +122,9 @@ export class SiteSettingsService {
    * -> null (frontend built-in config). exactValue is the saved
    * value for THIS audience only (admin form labelling/copy).
    */
-  async get(key: string, audience?: string) {
+  async get(key: string, audience?: string, strict = false) {
     const valid = this.assertKey(key);
-    const aud = this.assertAudience(audience);
+    const aud = await this.resolveAudience(audience, strict);
     const exact = await this.settings.findOne({
       where: { key: this.storageKey(valid, aud) },
     });
@@ -114,7 +143,7 @@ export class SiteSettingsService {
 
   async save(admin: AuthenticatedUser, key: string, value: object, audience?: string) {
     const valid = this.assertKey(key);
-    const aud = this.assertAudience(audience);
+    const aud = await this.resolveAudience(audience, true);
     const storageKey = this.storageKey(valid, aud);
     const [row] = await this.settings.findOrCreate({
       where: { key: storageKey },
@@ -148,7 +177,7 @@ export class SiteSettingsService {
   /** Reset to built-in defaults: clear the saved value. */
   async reset(admin: AuthenticatedUser, key: string, audience?: string) {
     const valid = this.assertKey(key);
-    const aud = this.assertAudience(audience);
+    const aud = await this.resolveAudience(audience, true);
     const storageKey = this.storageKey(valid, aud);
     const row = await this.settings.findOne({ where: { key: storageKey } });
     if (row) {
