@@ -16,6 +16,10 @@ import {
   ManagedStatusDto, UpdateManagedDto,
 } from "../catalog/dto/catalog.dto";
 import { AdminAccessService } from "./admin-access.service";
+import { AdminComplaintsService } from "./admin-complaints.service";
+import {
+  AssignComplaintUserDto, ComplaintMessageDto, ComplaintStatusDto, SendNotificationDto,
+} from "./dto/complaint.dto";
 import { AdminManagedService } from "./admin-managed.service";
 import { AdminSubscriptionPlansService } from "./admin-subscription-plans.service";
 import { AdminUsersService, type AdminUserFiles } from "./admin-users.service";
@@ -41,7 +45,33 @@ export class AdminController {
     private readonly accessAdmin: AdminAccessService,
     private readonly managed: AdminManagedService,
     private readonly subscriptionPlans: AdminSubscriptionPlansService,
+    private readonly complaints: AdminComplaintsService,
   ) {}
+
+  // ---------- complaints (অভিযোগ ও বিরোধ) ----------
+  @Get("complaints") @RequirePermission("complaint.view")
+  listComplaints() { return this.complaints.list(); }
+
+  @Get("complaints/:id") @RequirePermission("complaint.view")
+  getComplaint(@Param("id") id: string) { return this.complaints.get(id); }
+
+  @Patch("complaints/:id/related") @RequirePermission("complaint.resolve")
+  assignComplaintUser(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param("id") id: string, @Body() dto: AssignComplaintUserDto,
+  ) { return this.complaints.assignRelated(admin, id, dto); }
+
+  @Patch("complaints/:id/status") @RequirePermission("complaint.resolve")
+  setComplaintStatus(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param("id") id: string, @Body() dto: ComplaintStatusDto,
+  ) { return this.complaints.setStatus(admin, id, dto); }
+
+  @Post("complaints/:id/message") @RequirePermission("complaint.resolve")
+  messageComplaintUser(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param("id") id: string, @Body() dto: ComplaintMessageDto,
+  ) { return this.complaints.messageUser(admin, id, dto); }
 
   // ---------- users ----------
   @Get("users") @RequirePermission("user.view")
@@ -98,6 +128,12 @@ export class AdminController {
   @Delete("users/:id") @RequirePermission("user.delete")
   deleteUser(@CurrentUser() admin: AuthenticatedUser, @Param("id") id: string) {
     return this.users.delete(admin, id);
+  }
+
+  @Post("users/:id/notify") @RequirePermission("notification.send")
+  notifyUser(@CurrentUser() admin: AuthenticatedUser,
+    @Param("id") id: string, @Body() dto: SendNotificationDto) {
+    return this.complaints.sendNotification(admin, id, dto);
   }
 
   @Post("users/:id/restore") @RequirePermission("user.restore")

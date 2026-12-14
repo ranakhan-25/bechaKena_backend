@@ -74,6 +74,19 @@ export class BusinessesController {
     @Body() dto: CreateBusinessDto,
     @UploadedFiles() files: BusinessFiles,
   ) { return this.catalog.createBusiness(user, dto, files ?? {}); }
+
+  @Post(":id/resubmit") @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("business.update")
+  @ApiConsumes("multipart/form-data")
+  @ApiOperation({ summary: "Owner fixes a rejected/pending business and resubmits for approval" })
+  @UseInterceptors(FileFieldsInterceptor([
+    { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
+  ], catalogUploadOptions))
+  resubmit(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") id: string,
+    @Body() dto: CreateBusinessDto,
+    @UploadedFiles() files: BusinessFiles,
+  ) { return this.catalog.resubmitBusiness(user, id, dto, files ?? {}); }
 }
 
 @ApiTags("markets")
@@ -150,5 +163,7 @@ export class PublicController {
 
   @Public() @Post("contact")
   @ApiOperation({ summary: "Contact message (stored + admin notified)" })
-  contact(@Body() dto: ContactDto) { return this.catalog.contact(dto); }
+  contact(@CurrentUser() user: AuthenticatedUser | undefined, @Body() dto: ContactDto) {
+    return this.catalog.contact(dto, user);
+  }
 }

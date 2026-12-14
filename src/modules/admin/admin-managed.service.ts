@@ -270,6 +270,23 @@ export class AdminManagedService {
     await row.update(patch as never);
     await this.access.audit(admin, `${kind}.update`, kind, id, before,
       { name: row.name, status: row.status });
+    // Owner notified on business approve/reject (2026-12-14),
+    // personal notification to the ব্যবসায়ী account only.
+    const nextStatus: string = row.status;
+    if (kind === "businesses" && dto.status && before.status !== nextStatus
+      && (nextStatus === "approved" || nextStatus === "rejected")) {
+      const ownerId = (row as unknown as Business).ownerId;
+      if (ownerId)
+        await this.access.notify(
+          ownerId,
+          nextStatus === "approved" ? "business_approved" : "business_rejected",
+          nextStatus === "approved" ? "আপনার ব্যবসা অনুমোদিত হয়েছে" : "আপনার ব্যবসার অনুমোদন প্রত্যাখ্যান করা হয়েছে",
+          nextStatus === "approved"
+            ? `“${row.name}” এখন চালু আছে, পণ্য যোগ করতে পারবেন।`
+            : `“${row.name}” অনুমোদন পায়নি। তথ্য ঠিক করে আবার অনুমোদনের জন্য পাঠাতে পারবেন।`,
+          "/dashboard", { businessId: row.id },
+        );
+    }
     return this.shapeRow(kind, row);
   }
 

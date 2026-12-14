@@ -27,6 +27,42 @@ export class OtpDeliveryService {
       throw new ServiceUnavailableException("SMS পাঠানোর সেটিংস এখনো করা হয়নি, পরে আবার চেষ্টা করুন");
   }
 
+  /**
+   * Admin message delivery (complaint messaging, 2026-12-14):
+   * honest result per channel — not_configured when mail/SMS
+   * env is missing (never a fake success, no dev-log fallback).
+   */
+  async sendMessage(
+    target: string, channel: "email" | "phone", subject: string, body: string,
+  ): Promise<{ status: "sent" | "not_configured" | "failed"; error: string | null }> {
+    try {
+      if (channel === "email") {
+        if (!this.mailConfigured()) return { status: "not_configured", error: "MAIL_* সেটিংস করা নেই" };
+        const transporter = nodemailer.createTransport({
+          host: this.config.get("MAIL_HOST", { infer: true }),
+          port: this.config.get("MAIL_PORT", { infer: true }),
+          secure: this.config.get("MAIL_PORT", { infer: true }) === 465,
+          auth: { user: this.config.get("MAIL_USER", { infer: true }), pass: this.config.get("MAIL_PASSWORD", { infer: true }) },
+        });
+        await transporter.sendMail({
+          from: this.config.get("MAIL_FROM", { infer: true }) || this.config.get("MAIL_USER", { infer: true }),
+          to: target, subject, text: body,
+        });
+        return { status: "sent", error: null };
+      }
+      if (!this.smsConfigured()) return { status: "not_configured", error: "SMS_* সেটিংস করা নেই" };
+      const res = await fetch(this.config.get("SMS_API_URL", { infer: true }), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.config.get("SMS_API_KEY", { infer: true })}` },
+        body: JSON.stringify({ to: target, message: body, senderId: this.config.get("SMS_SENDER_ID", { infer: true }) }),
+      });
+      if (!res.ok) return { status: "failed", error: `SMS provider HTTP ${res.status}` };
+      return { status: "sent", error: null };
+    } catch (e) {
+      return { status: "failed", error: e instanceof Error ? e.message : "পাঠানো যায়নি" };
+    }
+  }
+
   async send(target: string, channel: "email" | "phone", code: string): Promise<void> {
     this.assertCanDeliver(channel);
     const message = `বেচাকেনা যাচাইকরণ কোড: ${code}। কোডটি কারো সাথে শেয়ার করবেন না।`;

@@ -23,6 +23,6 @@ import { TokenService } from "./token.service";
   ],
   controllers: [AuthController],
   providers: [AuthService, TokenService, OtpService, OtpDeliveryService, GoogleService, JwtStrategy],
-  exports: [JwtModule, AuthService, TokenService],
+  exports: [JwtModule, AuthService, TokenService, OtpDeliveryService],
 })
 export class AuthModule {}

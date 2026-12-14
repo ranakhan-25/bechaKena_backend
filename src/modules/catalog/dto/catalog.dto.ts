@@ -1,7 +1,7 @@
 import { Type } from "class-transformer";
 import {
   IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional,
-  IsString, MaxLength, Min, MinLength,
+  IsString, IsUUID, MaxLength, Min, MinLength,
 } from "class-validator";
 import { PaginationQueryDto } from "../../../common/dto/pagination-query.dto";
 
@@ -50,6 +50,10 @@ export class ContactDto {
   @IsOptional() @IsString() orderNumber?: string;
   @IsString() @MinLength(2) message!: string;
   @IsOptional() @IsIn(["bn", "en"]) locale?: "bn" | "en";
+  /** Optional related user (against/for) when the flow knows it;
+   *  admin can also assign later. No public user list is exposed. */
+  @IsOptional() @IsUUID() relatedUserId?: string;
+  @IsOptional() @IsIn(["against", "for"]) relation?: "against" | "for";
 }
 
 export class AssignBusinessesDto {

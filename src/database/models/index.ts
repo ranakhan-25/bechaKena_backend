@@ -1,4 +1,5 @@
 import type { ModelCtor } from "sequelize-typescript";
+import { AdminMessageLog } from "./admin-message-log.model";
 import { AuditLog } from "./audit-log.model";
 import { Business } from "./business.model";
 import { Category } from "./category.model";
@@ -17,12 +18,12 @@ import { SiteSetting } from "./site-setting.model";
 import { SubscriptionPlan } from "./subscription-plan.model";
 import { User } from "./user.model";
 export {
-  AuditLog, Business, Category, ContactMessage, EmployeeJoinRequest, Market,
+  AdminMessageLog, AuditLog, Business, Category, ContactMessage, EmployeeJoinRequest, Market,
   Notification, OtpCode, PermissionRecord, Product, ProductVariant,
   RefreshToken, RoleRecord, SidebarMenuRecord, User,
 };
 export const databaseModels: ModelCtor[] = [
   User, Business, EmployeeJoinRequest, OtpCode, RefreshToken, Notification,
   Product, ProductVariant, Market, Category, RoleRecord, PermissionRecord,
-  SidebarMenuRecord, AuditLog, ContactMessage, SubscriptionPlan, SiteSetting,
+  SidebarMenuRecord, AuditLog, ContactMessage, SubscriptionPlan, SiteSetting, AdminMessageLog,
 ];

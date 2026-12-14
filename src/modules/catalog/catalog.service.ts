@@ -198,32 +198,52 @@ export class CatalogService {
     return { items: rows.map((c) => shapeCategory(c)) };
   }
 
-  async contact(dto: ContactDto) {
+  async contact(dto: ContactDto, user?: AuthenticatedUser) {
+    const topicLabels: Record<string, string> = {
+      ORDER: "অর্ডার", BUSINESS_ACCOUNT: "ব্যবসায়ী অ্যাকাউন্ট", EMPLOYEE: "কর্মচারী",
+      PAYMENT: "পেমেন্ট", LEDGER: "বাকির হিসাব", OTHER: "অন্যান্য",
+    };
+    let relatedUserId: string | null = null;
+    if (dto.relatedUserId) {
+      const related = await this.users.findByPk(dto.relatedUserId);
+      if (related) relatedUserId = related.id;
+    }
     const row = await this.contactMessages.create({
       name: dto.name.trim(), email: dto.email.trim().toLowerCase(),
       phone: dto.phone ? normalisePhone(dto.phone) ?? dto.phone.trim() : null,
       topic: dto.topic, orderNumber: dto.orderNumber?.trim() || null,
       message: dto.message.trim(), locale: dto.locale ?? "bn",
+      complainantUserId: user?.id ?? null,
+      relatedUserId, relation: relatedUserId ? dto.relation ?? "against" : null,
+      status: "new",
     } as never);
     await this.access.notifyAdmins(
-      "contact_message", "নতুন যোগাযোগের মেসেজ",
-      `${row.name} (${row.topic}) মেসেজ পাঠিয়েছেন।`, "/dashboard/disputes",
-      { contactMessageId: row.id },
+      "complaint", `নতুন অভিযোগ: ${topicLabels[row.topic] ?? row.topic}`,
+      `${row.name} অভিযোগ করেছেন — বিষয়: ${topicLabels[row.topic] ?? row.topic}${row.orderNumber ? `, অর্ডার: ${row.orderNumber}` : ""}।`,
+      "/dashboard/disputes",
+      { contactMessageId: row.id, topic: row.topic }, "complaint.view",
     );
     return { id: row.id, createdAt: new Date(row.get("createdAt") as Date).toISOString() };
   }
 
   // ---------- ব্যবসায়ী creates (session-scoped) ----------
   private async ownBusiness(user: AuthenticatedUser): Promise<Business> {
-    if (user.shopId) {
-      const byId = await this.businesses.findOne({ where: { id: user.shopId, ownerId: user.id } });
-      if (byId) return byId;
-    }
-    const own = await this.businesses.findOne({
+    let own: Business | null = null;
+    if (user.shopId)
+      own = await this.businesses.findOne({ where: { id: user.shopId, ownerId: user.id } });
+    own ??= await this.businesses.findOne({
       where: { ownerId: user.id }, order: [["createdAt", "ASC"]],
     });
     if (!own)
       throw new BadRequestException("আগে আপনার ব্যবসা তৈরি করুন, তারপর পণ্য যোগ করা যাবে");
+    // Business approval first (user rule, 2026-12-14): pending /
+    // rejected businesses cannot add products until admin approves.
+    if (own.status !== "approved")
+      throw new ForbiddenException(
+        own.status === "rejected"
+          ? "আপনার ব্যবসার অনুমোদন প্রত্যাখ্যান করা হয়েছে। তথ্য ঠিক করে আবার অনুমোদনের জন্য পাঠান।"
+          : "আপনার ব্যবসা অ্যাডমিনের অনুমোদনের অপেক্ষায় আছে। অনুমোদন হলেই পণ্য যোগ করতে পারবেন।",
+      );
     return own;
   }
 
@@ -309,7 +329,39 @@ export class CatalogService {
     });
     const account = await this.users.findByPk(user.id);
     if (account && !account.businessId) await account.update({ businessId: business.id, sellerId: user.id });
-    return { id: business.id, name: business.name };
+    return { id: business.id, name: business.name, status: business.status };
+  }
+
+  /** Owner fixes a rejected/pending business and resubmits it. */
+  async resubmitBusiness(user: AuthenticatedUser, id: string, dto: CreateBusinessDto, files: BusinessFiles) {
+    const business = await this.businesses.findOne({ where: { id, ownerId: user.id } });
+    if (!business) throw new NotFoundException("ব্যবসাটি পাওয়া যায়নি");
+    if (business.status === "approved")
+      throw new BadRequestException("ব্যবসাটি আগেই অনুমোদিত আছে");
+    const phone = normalisePhone(dto.businessPhone);
+    if (!phone) throw new BadRequestException("সঠিক ব্যবসার ফোন নম্বর দিন (01XXXXXXXXX)");
+    const patch: Record<string, unknown> = {
+      name: dto.businessName.trim(), category: dto.businessCategory,
+      ownerName: dto.ownerName.trim(), phone, location: dto.businessLocation.trim(),
+      status: "pending", decidedBy: null, decidedAt: null,
+    };
+    if (files.businessImage?.[0]) {
+      assertImageSizes([files.businessImage]);
+      patch.imageUrl = uploadedFileUrl(this.config, files.businessImage[0]);
+    }
+    if (files.businessVideo?.[0]) {
+      patch.videoUrl = uploadedFileUrl(this.config, files.businessVideo[0]);
+      patch.videoName = files.businessVideo[0].originalname ?? null;
+    }
+    await business.update(patch as never);
+    await this.access.audit(user, "business.resubmit", "business", business.id, null,
+      { name: business.name });
+    await this.access.notifyAdmins(
+      "business_approval", "ব্যবসা অনুমোদনের অনুরোধ আবার এসেছে",
+      `“${business.name}” (${business.category}, ${business.location}) আবার অনুমোদনের জন্য পাঠানো হয়েছে।`,
+      "/dashboard/businesses", { businessId: business.id }, "business.approve",
+    );
+    return { id: business.id, name: business.name, status: business.status };
   }
 
   async insertBusiness(args: {
@@ -330,13 +382,24 @@ export class CatalogService {
       imageUrl: uploadedFileUrl(this.config, files.businessImage[0]),
       videoUrl: uploadedFileUrl(this.config, files.businessVideo?.[0]),
       videoName: files.businessVideo?.[0]?.originalname ?? null,
-      status: "approved",
+      // Approval first (user rule, 2026-12-14): a ব্যবসায়ী-created
+      // business is PENDING until admin approves; admin-created
+      // is approved immediately (admin is the approver).
+      status: args.creatorRole === Role.ADMIN ? "approved" : "pending",
       creatorId: args.creatorId, creatorRole: args.creatorRole,
       decidedBy: args.creatorRole === Role.ADMIN ? args.creatorId : null,
       decidedAt: args.creatorRole === Role.ADMIN ? new Date() : null,
     } as never);
     await this.access.audit(args.actor, "business.create", "business", business.id, null,
-      { name: business.name, ownerId: args.ownerId });
+      { name: business.name, ownerId: args.ownerId, status: business.status });
+    if (business.status === "pending") {
+      const owner = args.ownerId ? await this.users.findByPk(args.ownerId) : null;
+      await this.access.notifyAdmins(
+        "business_approval", "নতুন ব্যবসা অনুমোদনের অনুরোধ",
+        `“${business.name}” — মালিক: ${owner?.name ?? business.ownerName}, ক্যাটাগরি: ${business.category}, লোকেশন: ${business.location}। অনুমোদন বা প্রত্যাখ্যান করুন।`,
+        "/dashboard/businesses", { businessId: business.id }, "business.approve",
+      );
+    }
     return business;
   }
 

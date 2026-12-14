@@ -1,11 +1,12 @@
 import { Column, DataType, Model, Table } from "sequelize-typescript";
-export type BusinessStatus = "pending" | "approved" | "suspended";
+export type BusinessStatus = "pending" | "approved" | "suspended" | "rejected";
 /**
  * A business (ব্যবসা). One ব্যবসায়ী account may hold several
  * businesses; users.business_id points at the primary one.
- * Only status="approved" businesses are public (user rule,
- * 2026-12-14); admin can set pending/suspended, soft-delete and
- * restore. market_id = the market it is arranged under, if any.
+ * Approval first (user rule, 2026-12-14): a ব্যবসায়ী-created
+ * business is "pending" until admin approves ("rejected" keeps
+ * the data soft for fix + resubmit); only "approved" is public.
+ * Admin-created businesses are approved immediately.
  */
 @Table({ tableName: "businesses", paranoid: true, underscored: true })
 export class Business extends Model {

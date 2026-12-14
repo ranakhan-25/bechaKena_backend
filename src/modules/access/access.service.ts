@@ -332,12 +332,25 @@ export class AccessService implements OnModuleInit {
     } as never).catch(() => undefined);
   }
 
-  /** Notify every active admin (bell + notifications page). */
+  /**
+   * Notify every active admin (bell + notifications page), plus
+   * active users holding the given per-user permission tick.
+   * Notifications are personal: each recipient gets their OWN row
+   * under their own account UUID (role account), nobody sees
+   * another person's notifications.
+   */
   async notifyAdmins(
     type: string, title: string, body: string,
-    href?: string, metadata?: Record<string, unknown>,
+    href?: string, metadata?: Record<string, unknown>, permission?: string,
   ): Promise<void> {
     const admins = await this.users.findAll({ where: { role: Role.ADMIN, status: "active" } });
-    for (const admin of admins) await this.notify(admin.id, type, title, body, href, metadata);
+    const recipients = new Map(admins.map((a) => [a.id, a]));
+    if (permission) {
+      const holders = await this.users.findAll({ where: { status: "active" } });
+      for (const holder of holders)
+        if (holder.permissions?.includes(permission)) recipients.set(holder.id, holder);
+    }
+    for (const recipient of recipients.values())
+      await this.notify(recipient.id, type, title, body, href, metadata);
   }
 }

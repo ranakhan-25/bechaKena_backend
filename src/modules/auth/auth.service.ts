@@ -54,7 +54,7 @@ export class AuthService {
         : null) ?? await this.businesses.findOne({ where: { ownerId: user.id }, order: [["createdAt", "ASC"]] });
       if (b) {
         out.shopId = b.id;
-        out.business = { name: b.name, category: b.category, ownerName: b.ownerName, phone: b.phone, location: b.location, imageUrl: b.imageUrl, videoUrl: b.videoUrl, videoName: b.videoName };
+        out.business = { id: b.id, status: b.status, name: b.name, category: b.category, ownerName: b.ownerName, phone: b.phone, location: b.location, imageUrl: b.imageUrl, videoUrl: b.videoUrl, videoName: b.videoName };
         // Profile photo is optional at registration, business photo is
         // required — without a profile photo the navbar avatar falls
         // back to the business photo instead of the name initial.
@@ -111,6 +111,19 @@ export class AuthService {
     return this.users.findOne({ where: { phone, role } });
   }
 
+  /** New-registration admin notification (user rule, 2026-12-14). */
+  private async notifyNewRegistration(user: User): Promise<void> {
+    if (user.role === Role.ADMIN) return;
+    const roleLabels: Record<string, string> = {
+      CUSTOMER: "ক্রেতা", SHOPKEEPER: "ব্যবসায়ী", EMPLOYEE: "কর্মচারী",
+    };
+    await this.access.notifyAdmins(
+      "user_registered", "নতুন ব্যবহারকারী রেজিস্ট্রেশন করেছেন",
+      `${user.name} (${roleLabels[user.role] ?? user.role}) নতুন অ্যাকাউন্ট খুলেছেন।`,
+      "/dashboard/users", { userId: user.id, role: user.role }, "user.view",
+    );
+  }
+
   async register(dto: RegisterDto, files: UploadedFiles, res: Response, req: Request) {
     const phone = normalisePhone(dto.phone);
     if (!phone) throw new BadRequestException("সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)");
@@ -129,6 +142,7 @@ export class AuthService {
     if (dto.role === Role.EMPLOYEE) return this.registerEmployee(dto, { phone, email, passwordHash, imageUrl });
 
     const user = await this.users.create({ name: dto.name.trim(), email, phone, passwordHash, role: dto.role, imageUrl, status: UserStatus.ACTIVE } as never);
+    await this.notifyNewRegistration(user);
     await this.tokens.issueCookies(res, user, req);
     return { user: await this.toSessionUser(user) };
   }
@@ -156,11 +170,21 @@ export class AuthService {
         phone: businessPhone, location: dto.businessLocation!.trim(),
         imageUrl: this.fileUrl(files.businessImage?.[0]), videoUrl: this.fileUrl(files.businessVideo?.[0]),
         videoName: files.businessVideo?.[0]?.originalname ?? null,
-        status: "approved", creatorId: u.id, creatorRole: Role.SHOPKEEPER,
+        // Approval first (2026-12-14): pending until admin approves.
+        status: "pending", creatorId: u.id, creatorRole: Role.SHOPKEEPER,
       } as never, { transaction: t });
       await u.update({ sellerId: u.id, businessId: b.id }, { transaction: t });
       return u;
     });
+    await this.notifyNewRegistration(user);
+    const pendingBusiness = user.businessId
+      ? await this.businesses.findByPk(user.businessId) : null;
+    if (pendingBusiness)
+      await this.access.notifyAdmins(
+        "business_approval", "নতুন ব্যবসা অনুমোদনের অনুরোধ",
+        `“${pendingBusiness.name}” — মালিক: ${user.name}, ক্যাটাগরি: ${pendingBusiness.category}, লোকেশন: ${pendingBusiness.location}। অনুমোদন বা প্রত্যাখ্যান করুন।`,
+        "/dashboard/businesses", { businessId: pendingBusiness.id }, "business.approve",
+      );
     await this.tokens.issueCookies(res, user, req);
     return { user: await this.toSessionUser(user) };
   }
@@ -185,6 +209,10 @@ export class AuthService {
       if (seller && !business) business = await this.businesses.findOne({ where: { ownerId: seller.id } });
     }
     if (!seller) throw new NotFoundException("এই ইমেইল/ফোনের ব্যবসা খুঁজে পাওয়া যায়নি");
+    // Pending/rejected business cannot take employees yet
+    // (business approval first, 2026-12-14).
+    if (business && business.status !== "approved")
+      throw new ForbiddenException("এই ব্যবসা এখনো অ্যাডমিনের অনুমোদন পায়নি, তাই কর্মচারী যুক্ত হওয়া যাবে না");
     // OTP goes to the business contact given: phone if given, else email.
     return businessPhone
       ? { seller, business, contact: businessPhone, channel: "phone" }
@@ -214,6 +242,7 @@ export class AuthService {
       await join.destroy({ force: true }); await user.destroy({ force: true });
       throw e;
     }
+    await this.notifyNewRegistration(user);
     return { otpRequired: true as const, phone: contact, otpChannel: channel === "phone" ? ("businessPhone" as const) : ("businessEmail" as const) };
   }
 
@@ -351,6 +380,7 @@ export class AuthService {
         status: role === Role.EMPLOYEE ? UserStatus.PENDING_APPROVAL : UserStatus.ACTIVE,
       } as never);
       if (role === Role.SHOPKEEPER) await user.update({ sellerId: user.id });
+      await this.notifyNewRegistration(user);
     }
     this.assertAccountCanLogin(user);
     await this.tokens.issueCookies(res, user, req);

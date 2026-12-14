@@ -473,6 +473,12 @@ export const PERMISSION_CATALOGUE: PermissionSeed[] = [
     "module": "complaint"
   },
   {
+    "key": "notification.send",
+    "nameBn": "ব্যবহারকারীকে নোটিফিকেশন পাঠানো",
+    "nameEn": "Send notification to user",
+    "module": "notification"
+  },
+  {
     "key": "account.view",
     "nameBn": "নিজের হিসাব দেখা",
     "nameEn": "View own account",
@@ -662,6 +668,7 @@ export const DEFAULT_PERMISSIONS_BY_ROLE: Record<string, string[]> = {
     "cms.update",
     "complaint.view",
     "complaint.resolve",
+    "notification.send",
     "account.view",
     "subscription.view",
     "subscription.create",
