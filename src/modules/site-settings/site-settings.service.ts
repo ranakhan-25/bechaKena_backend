@@ -50,26 +50,80 @@ export class SiteSettingsService {
     return key as SiteSettingKey;
   }
 
-  async get(key: string) {
+  /**
+   * Audience dimension (user, 2026-12-14): admin may set every
+   * Settings item separately per role — presentation only.
+   * "guest" = not-logged-in variant + fallback default (plain key,
+   * so pre-audience rows keep working); role variants live under
+   * "key:audience". Dynamic role keys are accepted as-is.
+   */
+  assertAudience(audience?: string): string {
+    const raw = (audience ?? "guest").trim() || "guest";
+    const value = raw === "all" ? "guest" : raw;
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(value))
+      throw new BadRequestException("অজানা audience");
+    return value;
+  }
+
+  /** Session role -> settings audience. Admin/guest see default. */
+  audienceForRole(role?: string | null): string {
+    switch (role) {
+      case "CUSTOMER":
+        return "customer";
+      case "SHOPKEEPER":
+        return "business";
+      case "EMPLOYEE":
+        return "employee";
+      case "ADMIN":
+      case undefined:
+      case null:
+      case "":
+        return "guest";
+      default:
+        return this.assertAudience(role);
+    }
+  }
+
+  private storageKey(key: SiteSettingKey, audience: string): string {
+    return audience === "guest" ? key : `${key}:${audience}`;
+  }
+
+  /**
+   * Fallback chain per item: role variant -> guest variant
+   * -> null (frontend built-in config). exactValue is the saved
+   * value for THIS audience only (admin form labelling/copy).
+   */
+  async get(key: string, audience?: string) {
     const valid = this.assertKey(key);
-    const row = await this.settings.findOne({ where: { key: valid } });
+    const aud = this.assertAudience(audience);
+    const exact = await this.settings.findOne({
+      where: { key: this.storageKey(valid, aud) },
+    });
+    let row = exact;
+    if ((!row || row.value == null) && aud !== "guest") {
+      row = await this.settings.findOne({ where: { key: valid } });
+    }
     return {
       key: valid,
+      audience: aud,
       value: row?.value ?? null,
+      exactValue: exact?.value ?? null,
       updatedAt: row?.get("updatedAt") ?? null,
     };
   }
 
-  async save(admin: AuthenticatedUser, key: string, value: object) {
+  async save(admin: AuthenticatedUser, key: string, value: object, audience?: string) {
     const valid = this.assertKey(key);
+    const aud = this.assertAudience(audience);
+    const storageKey = this.storageKey(valid, aud);
     const [row] = await this.settings.findOrCreate({
-      where: { key: valid },
-      defaults: { key: valid, value: null, updatedBy: null } as never,
+      where: { key: storageKey },
+      defaults: { key: storageKey, value: null, updatedBy: null } as never,
     });
     const before = row.value;
     await row.update({ value, updatedBy: admin.id } as never);
-    await this.access.audit(admin, "settings.update", "site_setting", valid, { value: before }, { value });
-    return this.get(valid);
+    await this.access.audit(admin, "settings.update", "site_setting", storageKey, { value: before }, { value });
+    return this.get(valid, aud);
   }
 
   /**
@@ -81,25 +135,28 @@ export class SiteSettingsService {
     admin: AuthenticatedUser,
     key: "landingCustomer" | "landingBusiness" | "landingGrowth" | "landingCustomerBenefits" | "landingCollections" | "landingShowcase" | "landingTestimonials" | "shopProductsBanner" | "shopBusinessesBanner" | "shopMarketsBanner" | "aboutPage" | "packagesBanner" | "contactBanner" | "logoContact" | "footer",
     dto: object & { backgroundColor?: string },
+    audience?: string,
   ) {
     const hex = (dto.backgroundColor ?? "#ffffff").replace("#", "");
     const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
     const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     if (luminance < 0.55)
       throw new BadRequestException("ব্যাকগ্রাউন্ড হালকা রঙ হতে হবে, গাঢ়/কালো রঙ দেওয়া যাবে না");
-    return this.save(admin, key, dto);
+    return this.save(admin, key, dto, audience);
   }
 
   /** Reset to built-in defaults: clear the saved value. */
-  async reset(admin: AuthenticatedUser, key: string) {
+  async reset(admin: AuthenticatedUser, key: string, audience?: string) {
     const valid = this.assertKey(key);
-    const row = await this.settings.findOne({ where: { key: valid } });
+    const aud = this.assertAudience(audience);
+    const storageKey = this.storageKey(valid, aud);
+    const row = await this.settings.findOne({ where: { key: storageKey } });
     if (row) {
       const before = row.value;
       await row.update({ value: null, updatedBy: admin.id } as never);
-      await this.access.audit(admin, "settings.reset", "site_setting", valid, { value: before }, { value: null });
+      await this.access.audit(admin, "settings.reset", "site_setting", storageKey, { value: before }, { value: null });
     }
-    return this.get(valid);
+    return this.get(valid, aud);
   }
 
   /** Single image upload for Settings forms (JPG/PNG/WebP ≤5MB). */
