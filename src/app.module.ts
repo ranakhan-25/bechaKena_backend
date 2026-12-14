@@ -18,6 +18,7 @@ import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { SiteSettingsModule } from './modules/site-settings/site-settings.module';
 
 /**
  * Root module. Feature modules (users, shops, products, orders, ledger,
@@ -42,6 +43,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     AdminModule,
     EmployeesModule,
     NotificationsModule,
+    SiteSettingsModule,
     HealthModule,
   ],
   providers: [

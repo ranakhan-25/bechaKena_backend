@@ -13,6 +13,7 @@ import { ProductVariant } from "./product-variant.model";
 import { RefreshToken } from "./refresh-token.model";
 import { RoleRecord } from "./role.model";
 import { SidebarMenuRecord } from "./sidebar-menu.model";
+import { SiteSetting } from "./site-setting.model";
 import { SubscriptionPlan } from "./subscription-plan.model";
 import { User } from "./user.model";
 export {
@@ -23,5 +24,5 @@ export {
 export const databaseModels: ModelCtor[] = [
   User, Business, EmployeeJoinRequest, OtpCode, RefreshToken, Notification,
   Product, ProductVariant, Market, Category, RoleRecord, PermissionRecord,
-  SidebarMenuRecord, AuditLog, ContactMessage, SubscriptionPlan,
+  SidebarMenuRecord, AuditLog, ContactMessage, SubscriptionPlan, SiteSetting,
 ];
