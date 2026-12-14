@@ -936,10 +936,10 @@ export const DEFAULT_MENUS_BY_ROLE: Record<string, string[]> = {
     "users",
     "rolesPermissions",
     "sidebarMenus",
+    "subscriptionPlans",
     "categories",
     "markets",
     "disputes",
-    "subscriptionPlans",
     "settings"
   ],
   "EMPLOYEE": [

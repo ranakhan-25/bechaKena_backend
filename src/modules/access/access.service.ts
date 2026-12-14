@@ -31,6 +31,9 @@ export interface SidebarMenuNode {
  * Seeding inserts ONLY missing keys (checked including
  * soft-deleted rows), so admin edits/deletes are never
  * overwritten or resurrected, and re-running is always safe.
+ * The one repair: a built-in role whose menu/permission tick
+ * list is completely empty gets its defaults filled, so every
+ * role already has default menus on existing databases too.
  */
 @Injectable()
 export class AccessService implements OnModuleInit {
@@ -104,6 +107,19 @@ export class AccessService implements OnModuleInit {
           permissions: DEFAULT_PERMISSIONS_BY_ROLE[r.key] ?? [],
           menus: DEFAULT_MENUS_BY_ROLE[r.key] ?? [],
         } as never);
+      } else if (!existing.get("deletedAt")) {
+        // Existing DBs (user rule, 2026-12-14): every built-in role
+        // must already have its default menus/permissions. Fill a
+        // tick list ONLY when it is completely empty (role created
+        // before defaults existed); a partial list is admin's own
+        // update and is never touched, so admin can freely
+        // add/remove/reorder defaults and restart/Sync keeps it.
+        const patch: Record<string, string[]> = {};
+        if (!existing.menus?.length && DEFAULT_MENUS_BY_ROLE[r.key]?.length)
+          patch.menus = DEFAULT_MENUS_BY_ROLE[r.key];
+        if (!existing.permissions?.length && DEFAULT_PERMISSIONS_BY_ROLE[r.key]?.length)
+          patch.permissions = DEFAULT_PERMISSIONS_BY_ROLE[r.key];
+        if (Object.keys(patch).length) await existing.update(patch as never);
       }
     }
     for (const c of CATEGORY_CATALOGUE) {
