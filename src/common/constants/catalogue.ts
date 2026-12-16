@@ -542,8 +542,6 @@ export const DEFAULT_PERMISSIONS_BY_ROLE: Record<string, string[]> = {
     "order.view",
     "baki.view",
     "account.view",
-    "settings.view",
-    "settings.update"
   ],
   "SHOPKEEPER": [
     "seller.access",
@@ -586,8 +584,6 @@ export const DEFAULT_PERMISSIONS_BY_ROLE: Record<string, string[]> = {
     "employee.salary",
     "category.view",
     "account.view",
-    "settings.view",
-    "settings.update"
   ],
   "EMPLOYEE": [
     "product.view",
@@ -605,8 +601,6 @@ export const DEFAULT_PERMISSIONS_BY_ROLE: Record<string, string[]> = {
     "baki.create",
     "baki.collect",
     "account.view",
-    "settings.view",
-    "settings.update"
   ],
   "ADMIN": [
     "business.view",
@@ -681,8 +675,6 @@ export const DEFAULT_PERMISSIONS_BY_ROLE: Record<string, string[]> = {
     "category.create",
     "category.update",
     "category.delete",
-    "settings.view",
-    "settings.update",
     "cms.update",
     "complaint.view",
     "complaint.resolve",
@@ -923,17 +915,6 @@ export const SIDEBAR_MENU_CATALOGUE: SidebarMenuSeed[] = [
     "visibility": "ADMIN"
   },
   {
-    "key": "settings",
-    "labelBn": "সেটিংস",
-    "labelEn": "Settings",
-    "icon": "settings",
-    "route": "/settings",
-    "order": 19,
-    "parentKey": null,
-    "targetModule": "all",
-    "visibility": "all"
-  },
-  {
     "key": "adminSettings",
     "labelBn": "অ্যাডমিন সেটিংস",
     "labelEn": "Admin Settings",
@@ -956,14 +937,12 @@ export const DEFAULT_MENUS_BY_ROLE: Record<string, string[]> = {
     "expenses",
     "customerLedger",
     "creditors",
-    "employees",
-    "settings"
+    "employees"
   ],
   "CUSTOMER": [
     "dashboard",
     "orders",
-    "myAccount",
-    "settings"
+    "myAccount"
   ],
   "ADMIN": [
     "dashboard",
@@ -985,8 +964,7 @@ export const DEFAULT_MENUS_BY_ROLE: Record<string, string[]> = {
     "stock",
     "ledger",
     "expenses",
-    "mySalary",
-    "settings"
+    "mySalary"
   ]
 };
 

@@ -125,7 +125,7 @@ export class AdminUsersService {
     await this.assertUnique(email, phone, dto.role);
     const permissions = parseTicks(dto.permissions);
     const menus = parseTicks(dto.menus);
-    await this.access.assertValidTicks(permissions, menus);
+    await this.access.assertValidTicks(permissions, menus, dto.role);
     assertImageSizes([files.image]);
     assertImages(collectImageFiles(files, "businessImages", "businessImage"));
     const passwordHash = await bcrypt.hash(dto.password, 12);
@@ -207,7 +207,7 @@ export class AdminUsersService {
     const phone = dto.phone ? normalisePhone(dto.phone) : user.phone;
     if (dto.phone && !phone) throw new BadRequestException("সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)");
     await this.assertUnique(email, phone!, role, user.id);
-    await this.access.assertValidTicks(dto.permissions, dto.menus);
+    await this.access.assertValidTicks(dto.permissions, dto.menus, role);
     const patch: Record<string, unknown> = {};
     if (dto.name) patch.name = dto.name.trim();
     if (dto.email) patch.email = email;
@@ -242,7 +242,7 @@ export class AdminUsersService {
   async assign(admin: AuthenticatedUser, id: string, dto: AdminAssignDto) {
     const user = await this.find(id);
     await this.access.assertRoleExists(dto.role);
-    await this.access.assertValidTicks(dto.permissions ?? undefined, dto.menus ?? undefined);
+    await this.access.assertValidTicks(dto.permissions ?? undefined, dto.menus ?? undefined, dto.role);
     if (dto.role !== user.role)
       await this.assertUnique(user.email, user.phone, dto.role, user.id);
     const before = { role: user.role, permissions: user.permissions, menus: user.menus };

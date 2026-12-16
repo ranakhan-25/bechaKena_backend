@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
-import { Op } from "sequelize";
 import { Role } from "../../common/constants/roles";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { Expense } from "../../database/models/expense.model";
@@ -92,6 +91,15 @@ export class ExpensesService {
         byCategory, byProduct,
       },
     };
+  }
+
+  /** Single expense details page — same scope as list(). */
+  async details(user: AuthenticatedUser, id: string) {
+    const expense = await this.expenses.findOne({ where: { id, ...this.scope(user) } });
+    if (!expense) throw new NotFoundException("খরচটি পাওয়া যায়নি");
+    const product = expense.productId
+      ? await this.products.findByPk(expense.productId) : null;
+    return this.shape(expense, product?.images?.[0] ?? null);
   }
 
   async remove(user: AuthenticatedUser, id: string) {

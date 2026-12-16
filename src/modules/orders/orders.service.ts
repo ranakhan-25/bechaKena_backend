@@ -125,6 +125,26 @@ export class OrdersService {
     return { items, total: count, page, perPage };
   }
 
+  /** Single order details page — same scope as mine(). */
+  async details(user: AuthenticatedUser, id: string) {
+    const where: Record<string, unknown> = user.role === Role.ADMIN ? { id }
+      : user.role === Role.CUSTOMER ? { id, customerId: user.id }
+      : { id, sellerId: user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id };
+    const order = await this.orders.findOne({ where });
+    if (!order) throw new NotFoundException("অর্ডার পাওয়া যায়নি");
+    const [customer, product, business] = await Promise.all([
+      this.users.findByPk(order.customerId),
+      this.products.findByPk(order.productId),
+      order.businessId ? this.businesses.findByPk(order.businessId) : null,
+    ]);
+    return {
+      ...this.shape(order),
+      customerName: customer?.name ?? null,
+      productImage: product?.images?.[0] ?? null,
+      businessName: business?.name ?? null,
+    };
+  }
+
   /** Status flow confirm -> packed -> delivered / cancelled. */
   async setStatus(user: AuthenticatedUser, id: string, status: string) {
     const allowed = ["packed", "delivered", "cancelled"];

@@ -10,7 +10,7 @@ import { normalisePhone } from "../../common/utils/phone";
 import {
   isDeleted, shapeManagedBusiness, shapeManagedMarket, shapeManagedProduct,
 } from "../../common/utils/shape";
-import { assertImages, collectImageFiles, MAX_IMAGES, uploadedFileUrls } from "../../common/utils/upload";
+import { assertImages, collectImageFiles, MAX_IMAGES, uploadedFileUrl, uploadedFileUrls } from "../../common/utils/upload";
 import type { Env } from "../../config/env.schema";
 import { Business } from "../../database/models/business.model";
 import { Market } from "../../database/models/market.model";
@@ -116,7 +116,8 @@ export class AdminManagedService {
       if (!owner) throw new NotFoundException("মালিক ব্যবহারকারী পাওয়া যায়নি");
     }
     const created = await this.catalog.insertProduct({
-      dto, images, businessId: business?.id ?? null, ownerId,
+      dto, images, video: files.video?.[0],
+      businessId: business?.id ?? null, ownerId,
       creatorId: admin.id, creatorRole: Role.ADMIN, actor: admin,
     });
     const row = await this.products.findByPk(created.id);
@@ -152,6 +153,7 @@ export class AdminManagedService {
       name: dto.name.trim(), location: dto.location.trim(),
       description: dto.description?.trim() ?? "", contactPhone: phone,
       imageUrl: marketImageUrls[0], images: marketImageUrls,
+      videoUrl: uploadedFileUrl(this.config, files.video?.[0]) ?? dto.videoUrl?.trim() ?? null,
       status: "approved", source: "admin",
       creatorId: admin.id, creatorRole: Role.ADMIN,
       requestedAt: new Date(), decidedBy: admin.id, decidedAt: new Date(),

@@ -41,6 +41,12 @@ export class ProductsController {
     });
   }
 
+  @Get("mine/:id") @ApiCookieAuth()
+  @ApiOperation({ summary: "Own product details (dashboard details page; analytics if permitted)" })
+  myDetails(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+    return this.catalog.myProductDetails(user, id);
+  }
+
   @Get("stock/mine") @ApiCookieAuth()
   myStock(
     @CurrentUser() user: AuthenticatedUser,
@@ -67,13 +73,31 @@ export class ProductsController {
 
   @Public() @Post(":id/view")
   recordView(
+    @CurrentUser() user: AuthenticatedUser | undefined,
     @Param("id") id: string,
     @Headers("x-viewer-key") viewerKey: string | undefined,
     @Req() req: { ip?: string },
-  ) { return this.catalog.recordProductView(id, viewerKey || req.ip || "anon"); }
+  ) { return this.catalog.recordProductView(id, viewerKey || req.ip || "anon", user); }
 
   @Public() @Post(":id/share")
-  recordShare(@Param("id") id: string) { return this.catalog.recordProductShare(id); }
+  recordShare(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Param("id") id: string,
+  ) { return this.catalog.recordProductShare(id, user); }
+
+  @Get("mine/:id/analytics") @ApiCookieAuth()
+  @ApiOperation({ summary: "Who viewed/shared/wishlisted — product.analytics permission, server-side" })
+  myAnalytics(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") id: string,
+    @Query("type") type?: string, @Query("page") page?: string,
+    @Query("perPage") perPage?: string, @Query("search") search?: string,
+  ) {
+    return this.catalog.productAnalyticsPeople(user, id, {
+      type, page: Number(page) || undefined,
+      perPage: Number(perPage) || undefined, search,
+    });
+  }
 
   @Post(":id/wishlist") @ApiCookieAuth()
   toggleWishlist(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
@@ -87,7 +111,7 @@ export class ProductsController {
   @Post() @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("product.create")
   @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "ব্যবসায়ী adds a product to his own business (1–10 images, variants)" })
-  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }], catalogUploadOptions))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "video", maxCount: 1 }], catalogUploadOptions))
   @Patch(":id/price") @ApiCookieAuth() @Roles(Role.SHOPKEEPER, Role.EMPLOYEE)
   @ApiOperation({ summary: "Owner/employee updates own product price (history recorded)" })
   updatePrice(
@@ -158,7 +182,7 @@ export class MarketsController {
   @Post("requests") @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("market.request")
   @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "ব্যবসায়ী sends a market creation REQUEST (pending until admin approves)" })
-  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "image", maxCount: 1 }], catalogUploadOptions))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "image", maxCount: 1 }, { name: "video", maxCount: 1 }], catalogUploadOptions))
   request(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateMarketDto,

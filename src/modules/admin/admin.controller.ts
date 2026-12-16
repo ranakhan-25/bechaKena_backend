@@ -278,7 +278,7 @@ export class AdminController {
   listProducts() { return this.managed.list("products"); }
 
   @Post("products") @RequirePermission("product.create") @ApiConsumes("multipart/form-data")
-  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }], catalogUploadOptions))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "video", maxCount: 1 }], catalogUploadOptions))
   createProduct(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: CreateProductDto, @UploadedFiles() files: ProductFiles,
@@ -355,7 +355,7 @@ export class AdminController {
 
   @Post("markets") @RequirePermission("market.create") @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "Admin creates a market directly (approved immediately)" })
-  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "image", maxCount: 1 }], catalogUploadOptions))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "image", maxCount: 1 }, { name: "video", maxCount: 1 }], catalogUploadOptions))
   createMarket(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: CreateMarketDto, @UploadedFiles() files: MarketFiles,

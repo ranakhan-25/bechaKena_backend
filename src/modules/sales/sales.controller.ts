@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
 import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Role } from "../../common/constants/roles";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -25,6 +25,12 @@ export class SalesController {
       page: Number(page) || undefined, perPage: Number(perPage) || undefined,
       search, payment, period,
     });
+  }
+
+  @Get(":id")
+  @ApiOperation({ summary: "Single sale details (own scope; dashboard details page)" })
+  details(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+    return this.sales.details(user, id);
   }
 
   @Post() @Roles(Role.SHOPKEEPER, Role.EMPLOYEE, Role.ADMIN) @RequirePermission("sale.create")

@@ -20,6 +20,7 @@ import { Expense } from "./expense.model";
 import { Sale } from "./sale.model";
 import { Wishlist } from "./wishlist.model";
 import { ProductVariant } from "./product-variant.model";
+import { ProductAnalyticsEvent } from "./product-analytics-event.model";
 import { RefreshToken } from "./refresh-token.model";
 import { RoleRecord } from "./role.model";
 import { SidebarMenuRecord } from "./sidebar-menu.model";
@@ -29,10 +30,11 @@ import { User } from "./user.model";
 export {
   AdminMessageLog, AuditLog, Business, Category, ContactMessage, EmployeeJoinRequest, Market,
   Notification, Order, OtpCode, ProductPriceHistory, Wishlist, Sale, Expense, BakiCustomer, BakiEntry, Creditor, CreditorEntry, PermissionRecord, Product, ProductVariant,
-  RefreshToken, RoleRecord, SidebarMenuRecord, User,
+  RefreshToken, RoleRecord, SidebarMenuRecord, User, ProductAnalyticsEvent,
 };
 export const databaseModels: ModelCtor[] = [
   User, Business, EmployeeJoinRequest, OtpCode, RefreshToken, Notification,
   Product, ProductVariant, ProductPriceHistory, Wishlist, Sale, Expense, BakiCustomer, BakiEntry, Creditor, CreditorEntry, Market, Category, RoleRecord, PermissionRecord,
   SidebarMenuRecord, AuditLog, Order, ContactMessage, SubscriptionPlan, SiteSetting, AdminMessageLog,
+  ProductAnalyticsEvent,
 ];

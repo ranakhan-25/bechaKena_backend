@@ -32,6 +32,12 @@ export class OrdersController {
     });
   }
 
+  @Get(":id")
+  @ApiOperation({ summary: "Single order details (own scope; dashboard details page)" })
+  details(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+    return this.orders.details(user, id);
+  }
+
   @Patch(":id/status") @Roles(Role.SHOPKEEPER, Role.EMPLOYEE, Role.ADMIN)
   @ApiOperation({ summary: "Pack / deliver / cancel an order (customer notified)" })
   setStatus(

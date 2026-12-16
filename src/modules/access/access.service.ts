@@ -119,6 +119,41 @@ export class AccessService implements OnModuleInit {
         await u.update({ menus: next } as never);
       }
     }
+    // Settings admin-only cleanup (user rule, 2026-12-16): strip
+    // settings permissions/menus from every non-admin role + user
+    // already in the database, and retire the plain settings menu.
+    const allRoles = await this.roles.findAll();
+    for (const r of allRoles) {
+      if (r.key === "ADMIN") continue;
+      const perms = (r.permissions ?? []).filter(
+        (x) => !AccessService.SETTINGS_PERMISSIONS.includes(x));
+      const menus = (r.menus ?? []).filter(
+        (x) => !AccessService.SETTINGS_MENUS.includes(x));
+      if (perms.length !== (r.permissions ?? []).length ||
+          menus.length !== (r.menus ?? []).length)
+        await r.update({ permissions: perms, menus } as never);
+    }
+    const nonAdminUsers = await this.users.findAll();
+    for (const u of nonAdminUsers) {
+      if (u.role === "ADMIN") continue;
+      const patch: Record<string, string[]> = {};
+      if (u.permissions?.some((x) => AccessService.SETTINGS_PERMISSIONS.includes(x)))
+        patch.permissions = u.permissions.filter(
+          (x) => !AccessService.SETTINGS_PERMISSIONS.includes(x));
+      if (u.menus?.some((x) => AccessService.SETTINGS_MENUS.includes(x)))
+        patch.menus = u.menus.filter(
+          (x) => !AccessService.SETTINGS_MENUS.includes(x));
+      if (Object.keys(patch).length) await u.update(patch as never);
+    }
+    const settingsMenu = await this.menus.findOne({ where: { key: "settings" } });
+    if (settingsMenu) await settingsMenu.destroy();
+    const adminSettingsMenu = await this.menus.findOne(
+      { where: { key: "adminSettings" } });
+    if (adminSettingsMenu &&
+        (adminSettingsMenu.visibility !== "ADMIN" ||
+         adminSettingsMenu.targetModule !== "admin"))
+      await adminSettingsMenu.update(
+        { visibility: "ADMIN", targetModule: "admin" } as never);
     for (const r of BUILT_IN_ROLES) {
       const existing = await this.roles.findOne({ where: { key: r.key }, paranoid: false });
       if (!existing) {
@@ -170,6 +205,15 @@ export class AccessService implements OnModuleInit {
     return value;
   }
 
+  /**
+   * Settings is strictly ADMIN-only (user rule, 2026-12-16):
+   * settings.view/settings.update and the settings/adminSettings
+   * menus can never be effective for a non-admin, even if an old
+   * database row or a tick still contains them.
+   */
+  static readonly SETTINGS_PERMISSIONS = ["settings.view", "settings.update"];
+  static readonly SETTINGS_MENUS = ["settings", "adminSettings"];
+
   /** Effective permission keys for a user (admin = everything). */
   async effectivePermissions(user: User): Promise<string[]> {
     if (user.role === Role.ADMIN) {
@@ -177,14 +221,20 @@ export class AccessService implements OnModuleInit {
       const all = await this.permissions.findAll({ attributes: ["key"] }).catch(() => []);
       return all.length ? all.map((p) => p.key) : PERMISSION_CATALOGUE.map((p) => p.key);
     }
-    if (user.permissions != null) return [...user.permissions];
-    return [...((await this.roleDefaults(user.role))?.permissions ?? [])];
+    const raw = user.permissions != null
+      ? [...user.permissions]
+      : [...((await this.roleDefaults(user.role))?.permissions ?? [])];
+    return raw.filter((p) => !AccessService.SETTINGS_PERMISSIONS.includes(p));
   }
 
   /** Effective sidebar menu keys for a user, in tick order. */
   async effectiveMenus(user: User): Promise<string[]> {
-    if (user.menus != null) return [...user.menus];
-    return [...((await this.roleDefaults(user.role))?.menus ?? [])];
+    const raw = user.menus != null
+      ? [...user.menus]
+      : [...((await this.roleDefaults(user.role))?.menus ?? [])];
+    return user.role === Role.ADMIN
+      ? raw
+      : raw.filter((m) => !AccessService.SETTINGS_MENUS.includes(m));
   }
 
   /**
@@ -200,7 +250,9 @@ export class AccessService implements OnModuleInit {
    */
   async sidebarMenusFor(user: User) {
     await this.ensureSeeded();
-    const ticked = [...new Set(await this.effectiveMenus(user))];
+    const ticked = [...new Set(await this.effectiveMenus(user))].filter(
+      (key) => user.role === Role.ADMIN || !AccessService.SETTINGS_MENUS.includes(key),
+    );
     const rows = await this.menus.findAll();
     // Admin sees every admin-target menu even on existing DBs where
     // the role tick list predates a newly seeded menu (e.g.
@@ -285,8 +337,21 @@ export class AccessService implements OnModuleInit {
   }
 
   /** Validate tick selections against live permission/menu keys. */
-  async assertValidTicks(permissions?: string[], menus?: string[]): Promise<void> {
+  async assertValidTicks(
+    permissions?: string[], menus?: string[], targetRole?: string,
+  ): Promise<void> {
     await this.ensureSeeded();
+    // Settings ticks can never be assigned to a non-admin role/user
+    // (user rule, 2026-12-16) — blocked server-side even for admin.
+    if (targetRole !== Role.ADMIN) {
+      const badPerms = (permissions ?? []).filter((p) =>
+        AccessService.SETTINGS_PERMISSIONS.includes(p));
+      const badMenus = (menus ?? []).filter((m) =>
+        AccessService.SETTINGS_MENUS.includes(m));
+      if (badPerms.length || badMenus.length)
+        throw new BadRequestException(
+          "সেটিংস শুধু admin-এর — অন্য role/user-কে settings permission/menu দেওয়া যাবে না");
+    }
     if (permissions?.length) {
       const rows = await this.permissions.findAll({ attributes: ["key"] });
       const known = new Set(rows.map((r) => r.key));

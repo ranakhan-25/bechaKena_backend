@@ -27,6 +27,12 @@ export class ExpensesController {
     });
   }
 
+  @Get(":id")
+  @ApiOperation({ summary: "Single expense details (own scope; dashboard details page)" })
+  details(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+    return this.expenses.details(user, id);
+  }
+
   @Post() @Roles(Role.SHOPKEEPER, Role.EMPLOYEE, Role.ADMIN) @RequirePermission("expense.create")
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateExpenseDto) {
     return this.expenses.create(user, dto);

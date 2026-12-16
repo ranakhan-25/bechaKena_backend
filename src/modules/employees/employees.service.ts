@@ -10,6 +10,9 @@ import { Product } from "../../database/models/product.model";
 import { Sale } from "../../database/models/sale.model";
 import * as bcrypt from "bcryptjs";
 import { TokenService } from "../auth/token.service";
+import { ConfigService } from "@nestjs/config";
+import type { Env } from "../../config/env.schema";
+import { assertImageSizes, uploadedFileUrl } from "../../common/utils/upload";
 
 @Injectable()
 export class EmployeesService {
@@ -21,6 +24,7 @@ export class EmployeesService {
     @InjectModel(Sale) private readonly sales: typeof Sale,
     @InjectModel(Order) private readonly orders: typeof Order,
     @InjectModel(Product) private readonly products: typeof Product,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   private async shape(join: EmployeeJoinRequest) {
@@ -88,7 +92,7 @@ export class EmployeesService {
     let items = rows.map((u) => ({
       id: u.id, name: u.name, phone: u.phone, email: u.email,
       imageUrl: u.imageUrl, designation: u.designation, status: u.status,
-      joinedAt: new Date(u.get("createdAt") as Date).toISOString(),
+      joinedAt: u.joinedAt ?? new Date(u.get("createdAt") as Date).toISOString(),
       permissions: u.permissions ?? u.staffPermissions ?? [],
     }));
     if (q.search) {
@@ -152,7 +156,8 @@ export class EmployeesService {
     return {
       id: employee.id, name: employee.name, designation: employee.designation,
       status: employee.status, phone: employee.phone, email: employee.email,
-      joinedAt: new Date(employee.get("createdAt") as Date).toISOString(),
+      joinedAt: employee.joinedAt ?? new Date(employee.get("createdAt") as Date).toISOString(),
+      imageUrl: employee.imageUrl, salary: employee.salary ? Number(employee.salary) : null,
       permissions: employee.permissions ?? employee.staffPermissions ?? [],
       performance: result, shopDeliveredOrders: delivered,
     };
@@ -166,8 +171,18 @@ export class EmployeesService {
    */
   async createEmployee(owner: AuthenticatedUser, dto: {
     name: string; phone: string; email: string; password: string;
-    designation?: string; salary?: number; permissions?: string[];
-  }) {
+    designation?: string; salary?: string; joinedAt?: string;
+    permissions?: string | string[];
+  }, image?: Express.Multer.File) {
+    assertImageSizes([image ? [image] : undefined]);
+    const permissions: string[] = Array.isArray(dto.permissions)
+      ? dto.permissions
+      : dto.permissions
+        ? (JSON.parse(dto.permissions) as string[])
+        : [];
+    // Settings permissions can never go to an employee.
+    const cleanPermissions = permissions.filter(
+      (p) => !["settings.view", "settings.update"].includes(p));
     if (owner.role !== Role.ADMIN && !(owner.permissions ?? []).includes("employee.add"))
       throw new ForbiddenException(
         "কর্মচারী যোগ করার access নেই — admin tick দিলে পারবেন / No employee-add access");
@@ -180,8 +195,11 @@ export class EmployeesService {
       passwordHash: await bcrypt.hash(dto.password, 10),
       role: Role.EMPLOYEE, status: UserStatus.ACTIVE,
       sellerId: owner.id, businessId: owner.shopId ?? null,
-      designation: dto.designation ?? null, salary: dto.salary ?? null,
-      permissions: dto.permissions ?? [], staffPermissions: dto.permissions ?? [],
+      designation: dto.designation ?? null,
+      salary: dto.salary ? Number(dto.salary) : null,
+      joinedAt: dto.joinedAt || null,
+      imageUrl: uploadedFileUrl(this.config, image),
+      permissions: cleanPermissions, staffPermissions: cleanPermissions,
     } as never);
     return { id: employee.id, name: employee.name, status: employee.status };
   }

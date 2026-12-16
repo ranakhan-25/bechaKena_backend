@@ -61,7 +61,7 @@ export function shapeManagedProduct(p: Product, extra: ManagedExtra = {}) {
   return {
     id: p.id, name: p.name,
     status: isDeleted(p) ? "deleted" : p.status,
-    image: p.images?.[0] ?? null, images: p.images ?? [],
+    image: p.images?.[0] ?? null, images: p.images ?? [], videoUrl: p.videoUrl ?? null,
     ownerName: extra.ownerName ?? null, businessName: extra.businessName ?? null,
     location: null, retailPrice: Number(p.retailPrice),
     wholesalePrice: Number(p.wholesalePrice), stockQuantity: p.stockQuantity,
@@ -95,7 +95,7 @@ export function shapeManagedMarket(m: Market, extra: ManagedExtra = {}) {
     id: m.id, name: m.name,
     status: isDeleted(m) ? "deleted" : m.status,
     requestStatus: m.status, source: m.source,
-    image: coverOf(m), images: imagesOf(m),
+    image: coverOf(m), images: imagesOf(m), videoUrl: m.videoUrl ?? null,
     ownerName: extra.ownerName ?? null, businessName: extra.businessName ?? null,
     location: m.location, retailPrice: null, category: null,
     description: m.description,

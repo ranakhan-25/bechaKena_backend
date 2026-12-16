@@ -20,6 +20,8 @@ export class CreateProductDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) stockQuantity?: number;
   /** JSON string: [{ size?, colour?, stockQuantity? }] */
   @IsOptional() @IsString() variants?: string;
+  /** Optional product video URL (or multipart `video` upload). */
+  @IsOptional() @IsString() @MaxLength(500) videoUrl?: string;
   /** Admin create only: owner/business the product belongs to. */
   @IsOptional() @IsString() ownerId?: string;
   @IsOptional() @IsString() businessId?: string;
@@ -45,6 +47,8 @@ export class CreateMarketDto {
   @IsString() @MinLength(2) location!: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsString() contactPhone?: string;
+  /** Optional market video URL (or multipart `video` upload). */
+  @IsOptional() @IsString() @MaxLength(500) videoUrl?: string;
 }
 
 export class ContactDto {
@@ -79,6 +83,7 @@ export class UpdateManagedDto {
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) wholesalePrice?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) stockQuantity?: number;
   @IsOptional() @IsString() contactPhone?: string;
+  @IsOptional() @IsString() @MaxLength(500) videoUrl?: string;
 }
 
 export class BooleanStringDto {

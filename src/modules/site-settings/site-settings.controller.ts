@@ -7,7 +7,6 @@ import { ApiConsumes, ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagg
 import { Role } from "../../common/constants/roles";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Public } from "../../common/decorators/public.decorator";
-import { RequirePermission } from "../../common/decorators/require-permission.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { catalogUploadOptions } from "../../common/utils/upload";
@@ -36,20 +35,20 @@ export class PublicSiteSettingsController {
 }
 
 /**
- * Admin Settings-dropdown CMS (user 2026-12-14): ADMIN role +
- * settings.view/settings.update permission, enforced server-side.
+ * Admin Settings-dropdown CMS: strictly ADMIN role only
+ * (user rule, 2026-12-16) — no permission tick can grant it.
  */
 @ApiTags("admin") @ApiCookieAuth() @Roles(Role.ADMIN)
 @Controller("admin/site-settings")
 export class AdminSiteSettingsController {
   constructor(private readonly settings: SiteSettingsService) {}
 
-  @Get(":key") @RequirePermission("settings.view")
+  @Get(":key")
   get(@Param("key") key: string, @Query("audience") audience?: string) {
     return this.settings.get(key, audience, true);
   }
 
-  @Put("landing-hero") @RequirePermission("settings.update")
+  @Put("landing-hero")
   saveHero(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingHeroSettingDto,
@@ -58,7 +57,7 @@ export class AdminSiteSettingsController {
     return this.settings.save(admin, "landingHero", dto, audience);
   }
 
-  @Put("landing-slider") @RequirePermission("settings.update")
+  @Put("landing-slider")
   saveSlider(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingSliderSettingDto,
@@ -67,7 +66,7 @@ export class AdminSiteSettingsController {
     return this.settings.save(admin, "landingSlider", dto, audience);
   }
 
-  @Put("landing-category-arch") @RequirePermission("settings.update")
+  @Put("landing-category-arch")
   saveCategoryArch(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingCategoryArchSettingDto,
@@ -76,7 +75,7 @@ export class AdminSiteSettingsController {
     return this.settings.save(admin, "landingCategoryArch", dto, audience);
   }
 
-  @Put("landing-customer") @RequirePermission("settings.update")
+  @Put("landing-customer")
   saveCustomer(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingCustomerSettingDto,
@@ -85,7 +84,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "landingCustomer", dto, audience);
   }
 
-  @Put("landing-business") @RequirePermission("settings.update")
+  @Put("landing-business")
   saveBusiness(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingCustomerSettingDto,
@@ -94,7 +93,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "landingBusiness", dto, audience);
   }
 
-  @Put("landing-growth") @RequirePermission("settings.update")
+  @Put("landing-growth")
   saveGrowth(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingCustomerSettingDto,
@@ -103,7 +102,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "landingGrowth", dto, audience);
   }
 
-  @Put("landing-customer-benefits") @RequirePermission("settings.update")
+  @Put("landing-customer-benefits")
   saveCustomerBenefits(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingCustomerBenefitsSettingDto,
@@ -112,7 +111,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "landingCustomerBenefits", dto, audience);
   }
 
-  @Put("landing-collections") @RequirePermission("settings.update")
+  @Put("landing-collections")
   saveCollections(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingCollectionsSettingDto,
@@ -121,7 +120,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "landingCollections", dto, audience);
   }
 
-  @Put("landing-showcase") @RequirePermission("settings.update")
+  @Put("landing-showcase")
   saveShowcase(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingShowcaseSettingDto,
@@ -130,7 +129,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "landingShowcase", dto, audience);
   }
 
-  @Put("landing-testimonials") @RequirePermission("settings.update")
+  @Put("landing-testimonials")
   saveTestimonials(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LandingTestimonialsSettingDto,
@@ -139,7 +138,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "landingTestimonials", dto, audience);
   }
 
-  @Put("shop-products-banner") @RequirePermission("settings.update")
+  @Put("shop-products-banner")
   saveShopProductsBanner(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: PageBannerSettingDto,
@@ -148,7 +147,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "shopProductsBanner", dto, audience);
   }
 
-  @Put("shop-businesses-banner") @RequirePermission("settings.update")
+  @Put("shop-businesses-banner")
   saveShopBusinessesBanner(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: PageBannerSettingDto,
@@ -157,7 +156,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "shopBusinessesBanner", dto, audience);
   }
 
-  @Put("shop-markets-banner") @RequirePermission("settings.update")
+  @Put("shop-markets-banner")
   saveShopMarketsBanner(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: PageBannerSettingDto,
@@ -166,7 +165,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "shopMarketsBanner", dto, audience);
   }
 
-  @Put("about-page") @RequirePermission("settings.update")
+  @Put("about-page")
   saveAboutPage(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: AboutPageSettingDto,
@@ -175,7 +174,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "aboutPage", dto, audience);
   }
 
-  @Put("packages-banner") @RequirePermission("settings.update")
+  @Put("packages-banner")
   savePackagesBanner(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: PageBannerSettingDto,
@@ -184,7 +183,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "packagesBanner", dto, audience);
   }
 
-  @Put("contact-banner") @RequirePermission("settings.update")
+  @Put("contact-banner")
   saveContactBanner(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: ContactBannerSettingDto,
@@ -193,7 +192,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "contactBanner", dto, audience);
   }
 
-  @Put("logo-contact") @RequirePermission("settings.update")
+  @Put("logo-contact")
   saveLogoContact(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: LogoContactSettingDto,
@@ -202,7 +201,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "logoContact", dto, audience);
   }
 
-  @Put("footer") @RequirePermission("settings.update")
+  @Put("footer")
   saveFooter(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: FooterSettingDto,
@@ -211,7 +210,7 @@ export class AdminSiteSettingsController {
     return this.settings.saveAudience(admin, "footer", dto, audience);
   }
 
-  @Delete(":key") @RequirePermission("settings.update")
+  @Delete(":key")
   reset(
     @CurrentUser() admin: AuthenticatedUser,
     @Param("key") key: string,
@@ -220,7 +219,7 @@ export class AdminSiteSettingsController {
     return this.settings.reset(admin, key, audience);
   }
 
-  @Post("upload") @RequirePermission("settings.update")
+  @Post("upload")
   @ApiConsumes("multipart/form-data")
   @UseInterceptors(FileInterceptor("image", catalogUploadOptions))
   upload(

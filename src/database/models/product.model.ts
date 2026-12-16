@@ -16,6 +16,8 @@ export class Product extends Model {
   @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 }) declare stockQuantity: number;
   /** Stored image URLs (1–10), in upload order; first = cover. */
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: [] }) declare images: string[];
+  /** Optional product video (upload or URL), shown in details gallery (2026-12-16). */
+  @Column({ type: DataType.STRING, allowNull: true }) declare videoUrl: string | null;
   /** Real analytics counts (user rule, 2026-12-16). */
   @Column({ type: DataType.INTEGER, defaultValue: 0 }) declare viewCount: number;
   /** ক্রয়মূল্য — owner/admin only, never public (2026-12-16). */

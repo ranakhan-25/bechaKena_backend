@@ -18,6 +18,8 @@ export class Market extends Model {
   @Column({ type: DataType.STRING, allowNull: true }) declare imageUrl: string | null;
   /** All market images (1–10), first = cover (user rule, 2026-12-16). */
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: [] }) declare images: string[];
+  /** Optional market video (upload or URL), shown in details gallery (2026-12-16). */
+  @Column({ type: DataType.STRING, allowNull: true }) declare videoUrl: string | null;
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: "pending" }) declare status: MarketStatus;
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: "request" }) declare source: "request" | "admin";
   @Column({ type: DataType.UUID, allowNull: true }) declare creatorId: string | null;

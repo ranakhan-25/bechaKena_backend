@@ -134,6 +134,42 @@ export class SalesService {
       total: rows.length, page, perPage, summary,
     };
   }
+
+  /** Single sale details page — counter sale or delivered online
+   *  order, same seller scope as list(). */
+  async details(user: AuthenticatedUser, id: string): Promise<SaleRow> {
+    const sellerId = this.sellerScope(user);
+    const scope = user.role === Role.ADMIN ? {} : { sellerId };
+    const sale = await this.sales.findOne({ where: { id, ...scope } });
+    if (sale) {
+      const product = await this.products.findByPk(sale.productId);
+      return {
+        id: sale.id, source: "counter", productId: sale.productId,
+        productName: sale.productName, productImage: product?.images?.[0] ?? null,
+        quantity: sale.quantity, totalPrice: Number(sale.totalPrice),
+        buyerName: sale.buyerName, location: null,
+        paymentMethod: sale.paymentMethod, paymentTrxId: null,
+        createdByName: sale.createdByName,
+        createdAt: new Date(sale.get("createdAt") as Date).toISOString(),
+      };
+    }
+    const order = await this.orders.findOne({
+      where: { id, status: "delivered", ...scope },
+    });
+    if (!order) throw new NotFoundException("বিক্রিটি পাওয়া যায়নি");
+    const [customer, product] = await Promise.all([
+      this.users.findByPk(order.customerId), this.products.findByPk(order.productId),
+    ]);
+    return {
+      id: order.id, source: "online", productId: order.productId,
+      productName: order.productName, productImage: product?.images?.[0] ?? null,
+      quantity: order.quantity, totalPrice: Number(order.totalPrice),
+      buyerName: customer?.name ?? null, location: order.deliveryLocation,
+      paymentMethod: order.paymentMethod, paymentTrxId: order.paymentTrxId,
+      createdByName: null,
+      createdAt: new Date(order.get("createdAt") as Date).toISOString(),
+    };
+  }
 }
 
 function startOfDay() { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }

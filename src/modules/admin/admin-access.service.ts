@@ -66,7 +66,7 @@ export class AdminAccessService {
 
   async createRole(admin: AuthenticatedUser, dto: AdminRoleDto) {
     await this.access.ensureSeeded();
-    await this.access.assertValidTicks(dto.permissions, dto.menus);
+    await this.access.assertValidTicks(dto.permissions, dto.menus, dto.key);
     const existing = await this.roles.findOne({ where: { key: dto.key }, paranoid: false });
     if (existing && !existing.get("deletedAt"))
       throw new ConflictException(`এই key দিয়ে রোল আগেই আছে: ${dto.key}`);
@@ -89,7 +89,7 @@ export class AdminAccessService {
   async updateRole(admin: AuthenticatedUser, key: string, dto: AdminUpdateRoleDto) {
     const row = await this.roles.findOne({ where: { key } });
     if (!row) throw new NotFoundException("রোল পাওয়া যায়নি");
-    await this.access.assertValidTicks(dto.permissions, dto.menus);
+    await this.access.assertValidTicks(dto.permissions, dto.menus, key);
     const before = { nameBn: row.nameBn, permissions: row.permissions, menus: row.menus };
     await row.update({
       ...(dto.nameBn ? { nameBn: dto.nameBn } : {}),
@@ -244,6 +244,7 @@ export class AdminAccessService {
     else if (targetModule && moduleRole[targetModule]) targets = [moduleRole[targetModule]];
     const roles = await this.roles.findAll({ paranoid: false });
     for (const role of roles) {
+      if (["settings", "adminSettings"].includes(key) && role.key !== "ADMIN") continue;
       if (targets && !targets.includes(role.key)) continue;
       const menus = role.menus ?? [];
       if (menus.includes(key)) continue;
@@ -262,6 +263,10 @@ export class AdminAccessService {
 
   async createMenu(admin: AuthenticatedUser, dto: AdminSidebarMenuDto) {
     await this.access.ensureSeeded();
+    if (["settings", "adminSettings"].includes(dto.key) &&
+        (dto.visibility !== "ADMIN" || dto.targetModule !== "admin"))
+      throw new BadRequestException(
+        "সেটিংস menu শুধু admin-এর — অন্য role-কে দেওয়া যাবে না");
     const parentKey = dto.parentKey || null;
     await this.assertValidParent(dto.key, parentKey);
     const existing = await this.menus.findOne({ where: { key: dto.key }, paranoid: false });
@@ -284,6 +289,11 @@ export class AdminAccessService {
   async updateMenu(admin: AuthenticatedUser, key: string, dto: AdminUpdateSidebarMenuDto) {
     const row = await this.menus.findOne({ where: { key } });
     if (!row) throw new NotFoundException("মেনু পাওয়া যায়নি");
+    if (["settings", "adminSettings"].includes(key) &&
+        ((dto.visibility !== undefined && dto.visibility !== "ADMIN") ||
+         (dto.targetModule !== undefined && dto.targetModule !== "admin")))
+      throw new BadRequestException(
+        "সেটিংস menu শুধু admin-এর — অন্য role-কে দেওয়া যাবে না");
     const patch: Record<string, unknown> = { ...dto };
     delete patch.key;
     if (dto.route !== undefined) patch.route = dto.route || null;

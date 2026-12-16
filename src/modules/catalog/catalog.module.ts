@@ -7,6 +7,7 @@ import { Market } from "../../database/models/market.model";
 import { Product } from "../../database/models/product.model";
 import { ProductPriceHistory } from "../../database/models/product-price-history.model";
 import { ProductVariant } from "../../database/models/product-variant.model";
+import { ProductAnalyticsEvent } from "../../database/models/product-analytics-event.model";
 import { SubscriptionPlan } from "../../database/models/subscription-plan.model";
 import { User } from "../../database/models/user.model";
 import { Wishlist } from "../../database/models/wishlist.model";
@@ -18,6 +19,7 @@ import { CatalogService } from "./catalog.service";
 @Module({
   imports: [SequelizeModule.forFeature([
     Product, ProductVariant, ProductPriceHistory, Wishlist, Business, Market, Category, ContactMessage, User, SubscriptionPlan,
+    ProductAnalyticsEvent,
   ])],
   controllers: [ProductsController, BusinessesController, MarketsController, PublicController],
   providers: [CatalogService],

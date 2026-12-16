@@ -41,6 +41,8 @@ export class User extends Model {
   @Column({ type: DataType.UUID, allowNull: true }) declare sellerId: string | null;
   @Column({ type: DataType.STRING, allowNull: true }) declare designation: string | null;
   @Column({ type: DataType.DECIMAL(14, 2), allowNull: true }) declare salary: string | null;
+  /** Employee joining date (owner-entered); null = account creation date. */
+  @Column({ type: DataType.DATEONLY, allowNull: true }) declare joinedAt: string | null;
   @Column({ type: DataType.UUID, allowNull: true }) declare businessId: string | null;
   @Column({ type: DataType.JSONB, allowNull: true }) declare staffPermissions: string[] | null;
   /**

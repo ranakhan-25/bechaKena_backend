@@ -24,15 +24,16 @@ import { Product } from "../../database/models/product.model";
 import { ProductPriceHistory } from "../../database/models/product-price-history.model";
 import { Wishlist } from "../../database/models/wishlist.model";
 import { ProductVariant } from "../../database/models/product-variant.model";
+import { ProductAnalyticsEvent } from "../../database/models/product-analytics-event.model";
 import { User } from "../../database/models/user.model";
 import { AccessService } from "../access/access.service";
 import type {
   ContactDto, CreateBusinessDto, CreateMarketDto, CreateProductDto, PublicListQueryDto,
 } from "./dto/catalog.dto";
 
-export interface ProductFiles { images?: Express.Multer.File[] }
+export interface ProductFiles { images?: Express.Multer.File[]; video?: Express.Multer.File[] }
 export interface BusinessFiles { businessImages?: Express.Multer.File[]; businessImage?: Express.Multer.File[]; businessVideo?: Express.Multer.File[] }
-export interface MarketFiles { images?: Express.Multer.File[]; image?: Express.Multer.File[] }
+export interface MarketFiles { images?: Express.Multer.File[]; image?: Express.Multer.File[]; video?: Express.Multer.File[] }
 
 /**
  * Public catalog + ব্যবসায়ী create flows (user rules, 2026-12-14).
@@ -55,6 +56,7 @@ export class CatalogService {
     @InjectModel(Category) private readonly categories: typeof Category,
     @InjectModel(ContactMessage) private readonly contactMessages: typeof ContactMessage,
     @InjectModel(User) private readonly users: typeof User,
+    @InjectModel(ProductAnalyticsEvent) private readonly analyticsEvents: typeof ProductAnalyticsEvent,
   ) {}
 
   // ---------- public reads ----------
@@ -105,7 +107,7 @@ export class CatalogService {
       categoryName: catByKey.get(p.category)?.nameBn ?? p.category,
       category: p.category, description: p.description,
       stockQuantity: p.stockQuantity, images: p.images ?? [],
-      wholesalePrice: Number(p.wholesalePrice),
+      wholesalePrice: Number(p.wholesalePrice), videoUrl: p.videoUrl ?? null,
       location: p.businessId ? bizById.get(p.businessId)?.location : undefined,
       previousPrice: prevById.get(p.id) ?? null,
       viewCount: p.viewCount ?? 0, shareCount: p.shareCount ?? 0,
@@ -115,16 +117,31 @@ export class CatalogService {
   async publicProduct(id: string) {
     const p = await this.products.findOne({ where: { id, status: "active" } });
     if (!p) throw new NotFoundException("পণ্য পাওয়া যায়নি");
-    const [biz, variants, history] = await Promise.all([
+    const [biz, variants, history, relatedRows] = await Promise.all([
       p.businessId ? this.businesses.findByPk(p.businessId) : null,
       this.variants.findAll({ where: { productId: p.id } }),
       this.priceHistory.findAll({ where: { productId: p.id }, order: [["createdAt", "DESC"]], limit: 20 }),
+      // Related: same category or same business, real active only.
+      this.products.findAll({
+        where: {
+          status: "active", id: { [Op.ne]: p.id },
+          [Op.or]: [
+            { category: p.category },
+            ...(p.businessId ? [{ businessId: p.businessId }] : []),
+          ],
+        },
+        order: [["createdAt", "DESC"]], limit: 10,
+      }),
     ]);
+    const catByKey = await this.categoryMap([p.category, ...relatedRows.map((r) => r.category)]);
     return {
       id: p.id, name: p.name, price: Number(p.retailPrice),
       retailPrice: Number(p.retailPrice), wholesalePrice: Number(p.wholesalePrice),
-      category: p.category, description: p.description,
-      stockQuantity: p.stockQuantity, images: p.images ?? [],
+      category: p.category,
+      categoryName: catByKey.get(p.category)?.nameBn ?? p.category,
+      description: p.description,
+      relatedProducts: await this.publicProductCards(relatedRows),
+      stockQuantity: p.stockQuantity, images: p.images ?? [], videoUrl: p.videoUrl ?? null,
       viewCount: p.viewCount ?? 0, shareCount: p.shareCount ?? 0,
       wishlistCount: await this.wishlists.count({ where: { productId: p.id } }),
       imageUrl: p.images?.[0] ?? null,
@@ -149,6 +166,24 @@ export class CatalogService {
     };
   }
 
+  /** Public product cards (list shape) for related/business lists. */
+  private async publicProductCards(rows: Product[]) {
+    const bizById = await this.businessMap(rows.map((r) => r.businessId));
+    const catByKey = await this.categoryMap(rows.map((r) => r.category));
+    const prevById = await this.previousPrices(rows.map((r) => r.id));
+    return rows.map((p) => ({
+      id: p.id, name: p.name, price: Number(p.retailPrice),
+      imageUrl: p.images?.[0] ?? undefined, images: p.images ?? [],
+      businessName: p.businessId ? bizById.get(p.businessId)?.name : undefined,
+      categoryName: catByKey.get(p.category)?.nameBn ?? p.category,
+      category: p.category, description: p.description,
+      stockQuantity: p.stockQuantity, videoUrl: p.videoUrl ?? null,
+      wholesalePrice: Number(p.wholesalePrice),
+      location: p.businessId ? bizById.get(p.businessId)?.location : undefined,
+      previousPrice: prevById.get(p.id) ?? null,
+    }));
+  }
+
   async listPublicBusinesses(q: PublicListQueryDto) {
     const where: Record<string, unknown> = { status: "approved" };
     if (q.search) where.name = { [Op.iLike]: `%${q.search}%` };
@@ -164,24 +199,32 @@ export class CatalogService {
       marketName: b.marketId ? marketById.get(b.marketId)?.name : undefined,
       area: b.location, location: b.location,
       categoryName: catByKey.get(b.category)?.nameBn ?? b.category,
-      category: b.category,
+      category: b.category, videoUrl: b.videoUrl ?? null,
     })), count, q);
   }
 
   async publicBusiness(id: string) {
     const b = await this.businesses.findOne({ where: { id, status: "approved" } });
     if (!b) throw new NotFoundException("ব্যবসা পাওয়া যায়নি");
-    const [market, productCount] = await Promise.all([
+    const [market, productRows, productTotal] = await Promise.all([
       b.marketId ? this.markets.findByPk(b.marketId) : null,
+      this.products.findAll({
+        where: { businessId: b.id, status: "active" },
+        order: [["createdAt", "DESC"]], limit: 100,
+      }),
       this.products.count({ where: { businessId: b.id, status: "active" } }),
     ]);
+    const catByKey = await this.categoryMap([b.category]);
     return {
-      id: b.id, name: b.name, category: b.category, location: b.location,
+      id: b.id, name: b.name, category: b.category,
+      categoryName: catByKey.get(b.category)?.nameBn ?? b.category,
+      location: b.location,
       imageUrl: coverOf(b), images: imagesOf(b), videoUrl: b.videoUrl,
       market: market && market.status === "approved"
         ? { id: market.id, name: market.name, location: market.location }
         : null,
-      productCount,
+      productCount: productTotal,
+      products: await this.publicProductCards(productRows),
     };
   }
 
@@ -196,6 +239,7 @@ export class CatalogService {
     return paginated(rows.map((m) => ({
       id: m.id, name: m.name, imageUrl: coverOf(m) ?? undefined, images: imagesOf(m),
       area: m.location, location: m.location, description: m.description,
+      videoUrl: m.videoUrl ?? null,
       businessCount: counts.get(m.id) ?? 0,
     })), count, q);
   }
@@ -206,12 +250,16 @@ export class CatalogService {
     const businesses = await this.businesses.findAll({
       where: { marketId: m.id, status: "approved" }, order: [["createdAt", "DESC"]],
     });
+    const catByKey = await this.categoryMap(businesses.map((b) => b.category));
     return {
       id: m.id, name: m.name, location: m.location, description: m.description,
-      imageUrl: coverOf(m), images: imagesOf(m), businessCount: businesses.length,
+      imageUrl: coverOf(m), images: imagesOf(m), videoUrl: m.videoUrl ?? null,
+      businessCount: businesses.length,
       businesses: businesses.map((b) => ({
         id: b.id, name: b.name, location: b.location,
-        imageUrl: coverOf(b), images: imagesOf(b), category: b.category,
+        imageUrl: coverOf(b), images: imagesOf(b), videoUrl: b.videoUrl ?? null,
+        category: b.category,
+        categoryName: catByKey.get(b.category)?.nameBn ?? b.category,
       })),
     };
   }
@@ -302,13 +350,15 @@ export class CatalogService {
     assertImages(images, `পণ্যের ১ থেকে ${MAX_IMAGES}টি ছবি দিন / Add 1–${MAX_IMAGES} product photos`);
     const business = await this.ownBusiness(user);
     return this.insertProduct({
-      dto, images, businessId: business.id, ownerId: user.id,
+      dto, images, video: files.video?.[0],
+      businessId: business.id, ownerId: user.id,
       creatorId: user.id, creatorRole: user.role, actor: user,
     });
   }
 
   async insertProduct(args: {
     dto: CreateProductDto; images: Express.Multer.File[];
+    video?: Express.Multer.File;
     businessId: string | null; ownerId: string | null;
     creatorId: string; creatorRole: string;
     actor: { id: string; role: string };
@@ -323,6 +373,7 @@ export class CatalogService {
       retailPrice: dto.retailPrice, wholesalePrice: dto.wholesalePrice ?? 0,
       stockQuantity: dto.stockQuantity ?? 0,
       images: args.images.map((f) => uploadedFileUrl(this.config, f)),
+      videoUrl: uploadedFileUrl(this.config, args.video) ?? dto.videoUrl?.trim() ?? null,
       status: "active",
     } as never);
     for (const v of variants) {
@@ -431,6 +482,51 @@ export class CatalogService {
     return { items, total: count, page, perPage, canAnalytics };
   }
 
+  /** Own product details page (dashboard route, 2026-12-16):
+   *  ownership-scoped; analytics only with product.analytics. */
+  async myProductDetails(user: AuthenticatedUser, id: string) {
+    const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
+    const p = await this.products.findOne({
+      where: user.role === Role.ADMIN ? { id } : { id, ownerId },
+      paranoid: false,
+    });
+    if (!p) throw new NotFoundException("পণ্য পাওয়া যায়নি");
+    const [variants, history, business] = await Promise.all([
+      this.variants.findAll({ where: { productId: p.id } }),
+      this.priceHistory.findAll({ where: { productId: p.id }, order: [["createdAt", "DESC"]], limit: 20 }),
+      p.businessId ? this.businesses.findByPk(p.businessId) : null,
+    ]);
+    const canAnalytics = user.role === Role.ADMIN
+      || (user.permissions ?? []).includes("product.analytics");
+    const prev = (await this.previousPrices([p.id])).get(p.id);
+    return {
+      ...shapeManagedProduct(p, { businessName: business?.name ?? null }),
+      previousPrice: prev != null && prev !== Number(p.retailPrice) ? prev : null,
+      business: business
+        ? { id: business.id, name: business.name, location: business.location }
+        : null,
+      variants: variants.map((v) => ({
+        id: v.id, size: v.size, colour: v.colour,
+        stockQuantity: v.stockQuantity, imageUrl: v.imageUrl,
+      })),
+      priceHistory: history.map((h) => ({
+        oldRetailPrice: h.oldRetailPrice != null ? Number(h.oldRetailPrice) : null,
+        newRetailPrice: Number(h.newRetailPrice),
+        oldWholesalePrice: h.oldWholesalePrice != null ? Number(h.oldWholesalePrice) : null,
+        newWholesalePrice: Number(h.newWholesalePrice),
+        changedAt: new Date(h.get("createdAt") as Date).toISOString(),
+      })),
+      canAnalytics,
+      ...(canAnalytics ? {
+        analytics: {
+          viewCount: p.viewCount ?? 0,
+          shareCount: p.shareCount ?? 0,
+          wishlistCount: await this.wishlists.count({ where: { productId: p.id } }),
+        },
+      } : {}),
+    };
+  }
+
   // ---------- stock page (2026-12-16) ----------
   async myStock(user: AuthenticatedUser, q: {
     page?: number; perPage?: number; search?: string; category?: string; stock?: string;
@@ -486,8 +582,10 @@ export class CatalogService {
   // ---------- analytics + wishlist (2026-12-16) ----------
   private readonly viewSeen = new Map<string, number>();
 
-  /** Details opened: +1 view, same viewer+product deduped 30 min. */
-  async recordProductView(id: string, viewerKey: string) {
+  /** Details opened: +1 view, same viewer+product deduped 30 min.
+   *  The event saves WHO viewed (user_id; guest = NULL) so the
+   *  ব্যবসায়ী analytics page can list them (2026-12-16). */
+  async recordProductView(id: string, viewerKey: string, user?: AuthenticatedUser) {
     const product = await this.products.findByPk(id);
     if (!product) throw new NotFoundException("পণ্যটি পাওয়া যায়নি");
     const key = `${viewerKey}:${id}`;
@@ -495,15 +593,90 @@ export class CatalogService {
     if ((this.viewSeen.get(key) ?? 0) < now - 30 * 60 * 1000) {
       this.viewSeen.set(key, now);
       await product.increment("viewCount");
+      await this.analyticsEvents.create({
+        productId: id, userId: user?.id ?? null, type: "view",
+      } as never).catch(() => undefined);
     }
     return { viewCount: (product.viewCount ?? 0) + 1 };
   }
 
-  async recordProductShare(id: string) {
+  async recordProductShare(id: string, user?: AuthenticatedUser) {
     const product = await this.products.findByPk(id);
     if (!product) throw new NotFoundException("পণ্যটি পাওয়া যায়নি");
     await product.increment("shareCount");
+    await this.analyticsEvents.create({
+      productId: id, userId: user?.id ?? null, type: "share",
+    } as never).catch(() => undefined);
     return { shareCount: (product.shareCount ?? 0) + 1 };
+  }
+
+  /**
+   * WHO viewed / shared / wishlisted (user rule, 2026-12-16).
+   * Server-side gate: own product (admin any) AND product.analytics
+   * permission (admin always). No phone/email — photo, name, role,
+   * date/time only; guests are "অতিথি" (userId null).
+   */
+  async productAnalyticsPeople(
+    user: AuthenticatedUser, id: string,
+    q: { type?: string; page?: number; perPage?: number; search?: string } = {},
+  ) {
+    const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
+    const product = await this.products.findOne({
+      where: user.role === Role.ADMIN ? { id } : { id, ownerId },
+      paranoid: false,
+    });
+    if (!product) throw new NotFoundException("পণ্য পাওয়া যায়নি");
+    const canAnalytics = user.role === Role.ADMIN
+      || (user.permissions ?? []).includes("product.analytics");
+    if (!canAnalytics)
+      throw new ForbiddenException(
+        "এই analytics দেখার access admin-এর কাছ থেকে নিতে হবে (product.analytics permission)");
+    const type = ["view", "share", "wishlist"].includes(q.type ?? "") ? q.type! : "view";
+    const perPage = [5, 10, 20, 50].includes(Number(q.perPage)) ? Number(q.perPage) : 5;
+    const page = Math.max(1, Number(q.page) || 1);
+    const rows = type === "wishlist"
+      ? await this.wishlists.findAll({
+          where: { productId: id }, order: [["createdAt", "DESC"]],
+        }).then((list) => list.map((w) => ({
+          userId: w.userId as string | null,
+          at: new Date(w.createdAt).toISOString(),
+        })))
+      : await this.analyticsEvents.findAll({
+          where: { productId: id, type }, order: [["createdAt", "DESC"]],
+        }).then((list) => list.map((e) => ({
+          userId: e.userId,
+          at: new Date(e.createdAt).toISOString(),
+        })));
+    const userIds = [...new Set(rows.map((r) => r.userId).filter(Boolean))] as string[];
+    const people = userIds.length
+      ? await this.users.findAll({ where: { id: userIds }, paranoid: false })
+      : [];
+    const byId = new Map(people.map((u) => [u.id, u]));
+    let items = rows.map((r) => {
+      const person = r.userId ? byId.get(r.userId) : undefined;
+      return {
+        userId: r.userId,
+        guest: !person,
+        name: person?.name ?? null,
+        imageUrl: person?.imageUrl ?? null,
+        role: person?.role ?? null,
+        at: r.at,
+      };
+    });
+    const needle = (q.search ?? "").trim().toLowerCase();
+    if (needle)
+      items = items.filter((i) =>
+        (i.name ?? "অতিথি guest").toLowerCase().includes(needle));
+    const total = items.length;
+    return {
+      type, total, page, perPage,
+      counts: {
+        viewCount: product.viewCount ?? 0,
+        shareCount: product.shareCount ?? 0,
+        wishlistCount: await this.wishlists.count({ where: { productId: id } }),
+      },
+      items: items.slice((page - 1) * perPage, page * perPage),
+    };
   }
 
   async toggleWishlist(user: AuthenticatedUser, id: string) {
@@ -635,6 +808,7 @@ export class CatalogService {
       description: dto.description?.trim() ?? "",
       contactPhone: phone,
       imageUrl: marketImageUrls[0], images: marketImageUrls,
+      videoUrl: uploadedFileUrl(this.config, files.video?.[0]) ?? dto.videoUrl?.trim() ?? null,
       status: "pending", source: "request",
       creatorId: user.id, creatorRole: user.role,
       businessId: business?.id ?? user.shopId ?? null,

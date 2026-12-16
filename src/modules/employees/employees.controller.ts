@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { catalogUploadOptions } from "../../common/utils/upload";
 import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Role } from "../../common/constants/roles";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -34,11 +36,14 @@ export class EmployeesController {
   ) { return this.employees.setDesignation(user, id, dto.designation); }
 
   @Post() @Roles(Role.SHOPKEEPER, Role.ADMIN)
+  @UseInterceptors(FileInterceptor("image", catalogUploadOptions))
   createEmployee(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: { name: string; phone: string; email: string; password: string;
-      designation?: string; salary?: number; permissions?: string[] },
-  ) { return this.employees.createEmployee(user, dto); }
+      designation?: string; salary?: string; joinedAt?: string;
+      permissions?: string | string[] },
+    @UploadedFile() image?: Express.Multer.File,
+  ) { return this.employees.createEmployee(user, dto, image); }
 
   @Patch(":id/status") @Roles(Role.SHOPKEEPER, Role.ADMIN)
   setStatus(
