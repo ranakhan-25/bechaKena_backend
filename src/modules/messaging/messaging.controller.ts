@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Get, Param, Patch, Post, Query,
+  BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query,
   UploadedFile, UseInterceptors,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -125,6 +125,17 @@ export class MessagingController {
   ) {
     const result = await this.messaging.edit(user, id, messageId, dto.body);
     this.gateway.emitEdited(result);
+    return result;
+  }
+
+  /** Delete own message only — realtime removal both sides. */
+  @Delete("conversations/:id/messages/:messageId")
+  async remove(
+    @CurrentUser() user: AuthenticatedUser, @Param("id") id: string,
+    @Param("messageId") messageId: string,
+  ) {
+    const result = await this.messaging.remove(user, id, messageId);
+    this.gateway.emitDeleted(result);
     return result;
   }
 

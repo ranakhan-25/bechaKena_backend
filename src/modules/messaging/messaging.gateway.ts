@@ -2,7 +2,7 @@ import { Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import {
-  ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect,
+  ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit,
   SubscribeMessage, WebSocketGateway, WebSocketServer,
 } from "@nestjs/websockets";
 import { InjectModel } from "@nestjs/sequelize";
@@ -22,7 +22,7 @@ import { MessagingService } from "./messaging.service";
   namespace: "/chat",
   cors: { origin: true, credentials: true },
 })
-export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class MessagingGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(MessagingGateway.name);
   private readonly online = new Map<string, Set<string>>();
 
@@ -36,8 +36,25 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     @InjectModel(User) private readonly users: typeof User,
   ) {}
 
-  async handleConnection(client: Socket) {
-    try {
+  /**
+   * Authenticate in middleware, BEFORE the connection completes.
+   * Doing it in handleConnection raced the client's first
+   * conversation:join (client.data.user not set yet → join
+   * refused, realtime room never joined; 2026-12-16).
+   */
+  afterInit(server: Server) {
+    server.use(async (client, next) => {
+      try {
+        await this.authenticate(client);
+        next();
+      } catch {
+        next(new Error("unauthorized"));
+      }
+    });
+  }
+
+  private async authenticate(client: Socket) {
+    {
       const cookieName = this.config.get("ACCESS_TOKEN_COOKIE", { infer: true });
       const cookies: Record<string, string> = Object.fromEntries(
         (client.handshake.headers.cookie ?? "").split(";")
@@ -63,14 +80,17 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
         sellerId: user.sellerId ?? undefined,
         permissions, menus,
       };
-      await client.join(`user:${user.id}`);
-      const sockets = this.online.get(user.id) ?? new Set<string>();
-      sockets.add(client.id);
-      this.online.set(user.id, sockets);
-      this.server.emit("presence", { userId: user.id, online: true });
-    } catch {
-      client.disconnect(true);
     }
+  }
+
+  async handleConnection(client: Socket) {
+    const user = client.data.user as { id: string } | undefined;
+    if (!user) { client.disconnect(true); return; }
+    await client.join(`user:${user.id}`);
+    const sockets = this.online.get(user.id) ?? new Set<string>();
+    sockets.add(client.id);
+    this.online.set(user.id, sockets);
+    this.server.emit("presence", { userId: user.id, online: true });
   }
 
   handleDisconnect(client: Socket) {
@@ -106,13 +126,24 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
         .emit("message:edited", result.message);
   }
 
+  /** Deleted message → realtime removal from both boards. */
+  emitDeleted(result: { messageId: string; conversationId: string; recipientId: string | null }) {
+    const payload = { messageId: result.messageId, conversationId: result.conversationId };
+    this.server.to(`conversation:${result.conversationId}`)
+      .emit("message:deleted", payload);
+    if (result.recipientId)
+      this.server.to(`user:${result.recipientId}`)
+        .emit("message:deleted", payload);
+  }
+
   @SubscribeMessage("conversation:join")
   async join(@ConnectedSocket() client: Socket, @MessageBody() body: { conversationId: string }) {
     const user = client.data.user;
     if (!user || !body?.conversationId) return { ok: false };
     try {
       await this.messaging.history(user, body.conversationId, { perPage: 10 });
-    } catch {
+    } catch (error) {
+      this.logger.warn(`conversation:join failed: ${error instanceof Error ? error.message : error}`);
       return { ok: false };
     }
     await client.join(`conversation:${body.conversationId}`);
@@ -155,10 +186,12 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     if (!user || !body?.conversationId) return { ok: false };
     try {
       const result = await this.messaging.markRead(user, body.conversationId);
-      this.server.to(`conversation:${body.conversationId}`).emit("message:read", {
+      const payload = {
         conversationId: body.conversationId, byUserId: user.id,
         readAt: new Date().toISOString(),
-      });
+      };
+      this.server.to(`conversation:${body.conversationId}`).emit("message:read", payload);
+      this.server.to(`user:${user.id}`).emit("message:read", payload);
       return { ok: true, ...result };
     } catch {
       return { ok: false };
