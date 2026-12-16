@@ -26,6 +26,7 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { SiteSettingsModule } from './modules/site-settings/site-settings.module';
 import { MessagingModule } from './modules/messaging/messaging.module';
 import { FollowsModule } from './modules/follows/follows.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 
 /**
  * Root module. Feature modules (users, shops, products, orders, ledger,
@@ -54,6 +55,7 @@ import { FollowsModule } from './modules/follows/follows.module';
     SiteSettingsModule,
     MessagingModule,
     FollowsModule,
+    DashboardModule,
     HealthModule,
   ],
   providers: [
