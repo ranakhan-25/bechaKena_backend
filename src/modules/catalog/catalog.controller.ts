@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Param, Patch, Post, Query, UploadedFiles, UseInterceptors,
+  Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, UploadedFiles, UseInterceptors,
 } from "@nestjs/common";
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import { InjectModel } from "@nestjs/sequelize";
@@ -28,8 +28,57 @@ export class ProductsController {
   list(@Query() q: PublicListQueryDto) { return this.catalog.listPublicProducts(q); }
 
   @Get("mine") @ApiCookieAuth()
-  @ApiOperation({ summary: "Own products (ব্যবসায়ী / own-shop কর্মচারী)" })
-  mine(@CurrentUser() user: AuthenticatedUser) { return this.catalog.myProducts(user); }
+  @ApiOperation({ summary: "Own products: search/filter/pagination, analytics if permitted" })
+  mine(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query("page") page?: string, @Query("perPage") perPage?: string,
+    @Query("search") search?: string, @Query("category") category?: string,
+    @Query("status") status?: string, @Query("stock") stock?: string,
+  ) {
+    return this.catalog.myProducts(user, {
+      page: Number(page) || undefined, perPage: Number(perPage) || undefined,
+      search, category, status, stock,
+    });
+  }
+
+  @Get("stock/mine") @ApiCookieAuth()
+  myStock(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query("page") page?: string, @Query("perPage") perPage?: string,
+    @Query("search") search?: string, @Query("category") category?: string,
+    @Query("stock") stock?: string,
+  ) {
+    return this.catalog.myStock(user, {
+      page: Number(page) || undefined, perPage: Number(perPage) || undefined,
+      search, category, stock,
+    });
+  }
+
+  @Post(":id/stock") @ApiCookieAuth() @Roles(Role.SHOPKEEPER, Role.EMPLOYEE, Role.ADMIN)
+  adjustStock(
+    @CurrentUser() user: AuthenticatedUser, @Param("id") id: string,
+    @Body() dto: { delta: number },
+  ) { return this.catalog.adjustStock(user, id, dto.delta); }
+
+  @Get("wishlist/mine") @ApiCookieAuth()
+  myWishlist(@CurrentUser() user: AuthenticatedUser) {
+    return this.catalog.myWishlistIds(user);
+  }
+
+  @Public() @Post(":id/view")
+  recordView(
+    @Param("id") id: string,
+    @Headers("x-viewer-key") viewerKey: string | undefined,
+    @Req() req: { ip?: string },
+  ) { return this.catalog.recordProductView(id, viewerKey || req.ip || "anon"); }
+
+  @Public() @Post(":id/share")
+  recordShare(@Param("id") id: string) { return this.catalog.recordProductShare(id); }
+
+  @Post(":id/wishlist") @ApiCookieAuth()
+  toggleWishlist(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+    return this.catalog.toggleWishlist(user, id);
+  }
 
   @Public() @Get(":id")
   @ApiOperation({ summary: "Public product details (active only)" })

@@ -22,6 +22,7 @@ import { ContactMessage } from "../../database/models/contact-message.model";
 import { Market } from "../../database/models/market.model";
 import { Product } from "../../database/models/product.model";
 import { ProductPriceHistory } from "../../database/models/product-price-history.model";
+import { Wishlist } from "../../database/models/wishlist.model";
 import { ProductVariant } from "../../database/models/product-variant.model";
 import { User } from "../../database/models/user.model";
 import { AccessService } from "../access/access.service";
@@ -47,6 +48,7 @@ export class CatalogService {
     private readonly access: AccessService,
     @InjectModel(Product) private readonly products: typeof Product,
     @InjectModel(ProductPriceHistory) private readonly priceHistory: typeof ProductPriceHistory,
+    @InjectModel(Wishlist) private readonly wishlists: typeof Wishlist,
     @InjectModel(ProductVariant) private readonly variants: typeof ProductVariant,
     @InjectModel(Business) private readonly businesses: typeof Business,
     @InjectModel(Market) private readonly markets: typeof Market,
@@ -106,6 +108,7 @@ export class CatalogService {
       wholesalePrice: Number(p.wholesalePrice),
       location: p.businessId ? bizById.get(p.businessId)?.location : undefined,
       previousPrice: prevById.get(p.id) ?? null,
+      viewCount: p.viewCount ?? 0, shareCount: p.shareCount ?? 0,
     })), count, q);
   }
 
@@ -122,6 +125,8 @@ export class CatalogService {
       retailPrice: Number(p.retailPrice), wholesalePrice: Number(p.wholesalePrice),
       category: p.category, description: p.description,
       stockQuantity: p.stockQuantity, images: p.images ?? [],
+      viewCount: p.viewCount ?? 0, shareCount: p.shareCount ?? 0,
+      wishlistCount: await this.wishlists.count({ where: { productId: p.id } }),
       imageUrl: p.images?.[0] ?? null,
       business: biz && biz.status === "approved"
         ? { id: biz.id, name: biz.name, location: biz.location, imageUrl: coverOf(biz), images: imagesOf(biz), bkashNumber: biz.bkashNumber, nagadNumber: biz.nagadNumber }
@@ -382,14 +387,140 @@ export class CatalogService {
       wholesalePrice: Number(product.wholesalePrice), previousPrice: oldRetail };
   }
 
-  async myProducts(user: AuthenticatedUser) {
-    const where = user.role === Role.EMPLOYEE && user.sellerId
-      ? { ownerId: user.sellerId }
-      : { ownerId: user.id };
-    const rows = await this.products.findAll({
+  /**
+   * Own products for the ব্যবসায়ী dashboard (user rule, 2026-12-16):
+   * backend search/filter/pagination (default 5 per page).
+   * Analytics counts included ONLY for admin or users admin
+   * ticked product.analytics for (per-user override wins;
+   * default OFF for every role).
+   */
+  async myProducts(user: AuthenticatedUser, q: {
+    page?: number; perPage?: number; search?: string;
+    category?: string; status?: string; stock?: string;
+  } = {}) {
+    const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
+    const where: Record<string, unknown> = user.role === Role.ADMIN ? {} : { ownerId };
+    if (q.search) where.name = { [Op.iLike]: `%${q.search}%` };
+    if (q.category) where.category = q.category;
+    if (q.status) where.status = q.status;
+    if (q.stock === "in") where.stockQuantity = { [Op.gt]: 0 };
+    if (q.stock === "out") where.stockQuantity = { [Op.lte]: 0 };
+    const perPage = [5, 10, 20, 50].includes(Number(q.perPage)) ? Number(q.perPage) : 5;
+    const page = Math.max(1, Number(q.page) || 1);
+    const { rows, count } = await this.products.findAndCountAll({
       where, order: [["createdAt", "DESC"]], paranoid: false,
+      limit: perPage, offset: (page - 1) * perPage,
     });
-    return { items: rows.map((p) => shapeManagedProduct(p)) };
+    const canAnalytics = user.role === Role.ADMIN
+      || (user.permissions ?? []).includes("product.analytics");
+    const items = [];
+    for (const p of rows) {
+      const prev = (await this.previousPrices([p.id])).get(p.id);
+      items.push({
+        ...shapeManagedProduct(p),
+        previousPrice: prev != null && prev !== Number(p.retailPrice) ? prev : null,
+        ...(canAnalytics ? {
+          analytics: {
+            viewCount: p.viewCount ?? 0,
+            shareCount: p.shareCount ?? 0,
+            wishlistCount: await this.wishlists.count({ where: { productId: p.id } }),
+          },
+        } : {}),
+      });
+    }
+    return { items, total: count, page, perPage, canAnalytics };
+  }
+
+  // ---------- stock page (2026-12-16) ----------
+  async myStock(user: AuthenticatedUser, q: {
+    page?: number; perPage?: number; search?: string; category?: string; stock?: string;
+  } = {}) {
+    const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
+    const base: Record<string, unknown> = user.role === Role.ADMIN ? {} : { ownerId };
+    const where = { ...base };
+    if (q.search) where.name = { [Op.iLike]: `%${q.search}%` };
+    if (q.category) where.category = q.category;
+    if (q.stock === "out") where.stockQuantity = { [Op.lte]: 0 };
+    if (q.stock === "low") where.stockQuantity = { [Op.between]: [1, 5] };
+    if (q.stock === "in") where.stockQuantity = { [Op.gt]: 5 };
+    const perPage = [5, 10, 20, 50].includes(Number(q.perPage)) ? Number(q.perPage) : 5;
+    const page = Math.max(1, Number(q.page) || 1);
+    const [{ rows, count }, total, out, low] = await Promise.all([
+      this.products.findAndCountAll({
+        where, order: [["stockQuantity", "ASC"]], limit: perPage, offset: (page - 1) * perPage,
+      }),
+      this.products.count({ where: base }),
+      this.products.count({ where: { ...base, stockQuantity: { [Op.lte]: 0 } } }),
+      this.products.count({ where: { ...base, stockQuantity: { [Op.between]: [1, 5] } } }),
+    ]);
+    const items = [];
+    for (const p of rows) {
+      const variants = await this.variants.findAll({ where: { productId: p.id } });
+      items.push({
+        id: p.id, name: p.name, image: p.images?.[0] ?? null, category: p.category,
+        stockQuantity: p.stockQuantity, status: p.status,
+        variants: variants.map((v) => ({ size: v.size, colour: v.colour, stockQuantity: v.stockQuantity })),
+      });
+    }
+    return {
+      items, total: count, page, perPage,
+      summary: { totalProducts: total, inStock: total - out, stockOut: out, lowStock: low },
+    };
+  }
+
+  /** Stock-in / adjustment with audit history. */
+  async adjustStock(user: AuthenticatedUser, id: string, delta: number) {
+    const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
+    const product = await this.products.findOne({
+      where: user.role === Role.ADMIN ? { id } : { id, ownerId },
+    });
+    if (!product) throw new NotFoundException("পণ্যটি পাওয়া যায়নি");
+    const before = product.stockQuantity;
+    const after = Math.max(0, before + Math.trunc(delta || 0));
+    await product.update({ stockQuantity: after });
+    await this.access.audit(user, "stock.adjust", "product", product.id,
+      { stockQuantity: before }, { stockQuantity: after });
+    return { id: product.id, stockQuantity: after };
+  }
+
+  // ---------- analytics + wishlist (2026-12-16) ----------
+  private readonly viewSeen = new Map<string, number>();
+
+  /** Details opened: +1 view, same viewer+product deduped 30 min. */
+  async recordProductView(id: string, viewerKey: string) {
+    const product = await this.products.findByPk(id);
+    if (!product) throw new NotFoundException("পণ্যটি পাওয়া যায়নি");
+    const key = `${viewerKey}:${id}`;
+    const now = Date.now();
+    if ((this.viewSeen.get(key) ?? 0) < now - 30 * 60 * 1000) {
+      this.viewSeen.set(key, now);
+      await product.increment("viewCount");
+    }
+    return { viewCount: (product.viewCount ?? 0) + 1 };
+  }
+
+  async recordProductShare(id: string) {
+    const product = await this.products.findByPk(id);
+    if (!product) throw new NotFoundException("পণ্যটি পাওয়া যায়নি");
+    await product.increment("shareCount");
+    return { shareCount: (product.shareCount ?? 0) + 1 };
+  }
+
+  async toggleWishlist(user: AuthenticatedUser, id: string) {
+    const product = await this.products.findByPk(id);
+    if (!product) throw new NotFoundException("পণ্যটি পাওয়া যায়নি");
+    const existing = await this.wishlists.findOne({ where: { userId: user.id, productId: id } });
+    if (existing) await existing.destroy();
+    else await this.wishlists.create({ userId: user.id, productId: id } as never);
+    return {
+      wishlisted: !existing,
+      wishlistCount: await this.wishlists.count({ where: { productId: id } }),
+    };
+  }
+
+  async myWishlistIds(user: AuthenticatedUser) {
+    const rows = await this.wishlists.findAll({ where: { userId: user.id } });
+    return { productIds: rows.map((r) => r.productId) };
   }
 
   async createBusiness(user: AuthenticatedUser, dto: CreateBusinessDto, files: BusinessFiles) {

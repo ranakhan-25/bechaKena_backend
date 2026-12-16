@@ -89,6 +89,24 @@ export const PERMISSION_CATALOGUE: PermissionSeed[] = [
     "module": "product"
   },
   {
+    "key": "employee.add",
+    "nameBn": "নতুন কর্মচারী যোগ করা",
+    "nameEn": "Add new employee",
+    "module": "employee"
+  },
+  {
+    "key": "baki.customer.update",
+    "nameBn": "বাকির খাতায় ক্রেতার details update",
+    "nameEn": "Update baki customer details",
+    "module": "baki"
+  },
+  {
+    "key": "product.analytics",
+    "nameBn": "পণ্যের analytics (view/share/wishlist) দেখা",
+    "nameEn": "View product analytics (views/shares/wishlist)",
+    "module": "product"
+  },
+  {
     "key": "product.price",
     "nameBn": "দাম বদলানো/ডিসকাউন্ট",
     "nameEn": "Change price/discount",

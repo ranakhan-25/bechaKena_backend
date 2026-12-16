@@ -39,6 +39,8 @@ export class User extends Model {
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: UserStatus.ACTIVE }) declare status: UserStatus;
   /** Employee: seller (business owner) user UUID. Shopkeeper: own id. */
   @Column({ type: DataType.UUID, allowNull: true }) declare sellerId: string | null;
+  @Column({ type: DataType.STRING, allowNull: true }) declare designation: string | null;
+  @Column({ type: DataType.DECIMAL(14, 2), allowNull: true }) declare salary: string | null;
   @Column({ type: DataType.UUID, allowNull: true }) declare businessId: string | null;
   @Column({ type: DataType.JSONB, allowNull: true }) declare staffPermissions: string[] | null;
   /**

@@ -16,6 +16,11 @@ export class Product extends Model {
   @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 }) declare stockQuantity: number;
   /** Stored image URLs (1–10), in upload order; first = cover. */
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: [] }) declare images: string[];
+  /** Real analytics counts (user rule, 2026-12-16). */
+  @Column({ type: DataType.INTEGER, defaultValue: 0 }) declare viewCount: number;
+  /** ক্রয়মূল্য — owner/admin only, never public (2026-12-16). */
+  @Column({ type: DataType.DECIMAL(14, 2), allowNull: true }) declare costPrice: string | null;
+  @Column({ type: DataType.INTEGER, defaultValue: 0 }) declare shareCount: number;
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: "active" }) declare status: ProductStatus;
   @Column({ type: DataType.UUID, allowNull: true }) declare decidedBy: string | null;
   @Column({ type: DataType.DATE, allowNull: true }) declare decidedAt: Date | null;

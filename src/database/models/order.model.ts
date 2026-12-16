@@ -1,5 +1,5 @@
 import { Column, DataType, Model, Table } from "sequelize-typescript";
-export type OrderStatus = "pending_payment" | "pending_verification" | "confirmed" | "rejected" | "cancelled";
+export type OrderStatus = "pending_payment" | "pending_verification" | "confirmed" | "packed" | "delivered" | "rejected" | "cancelled";
 export type PaymentMethod = "bkash" | "nagad";
 /**
  * Customer order (user rule, 2026-12-16). Price is computed

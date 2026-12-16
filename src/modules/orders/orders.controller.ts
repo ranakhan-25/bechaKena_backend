@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Role } from "../../common/constants/roles";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -20,7 +20,24 @@ export class OrdersController {
 
   @Get("mine")
   @ApiOperation({ summary: "Own orders (customer) / own-shop orders (seller, employee)" })
-  mine(@CurrentUser() user: AuthenticatedUser) { return this.orders.mine(user); }
+  mine(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query("page") page?: string, @Query("perPage") perPage?: string,
+    @Query("search") search?: string, @Query("status") status?: string,
+    @Query("payment") payment?: string,
+  ) {
+    return this.orders.mine(user, {
+      page: Number(page) || undefined, perPage: Number(perPage) || undefined,
+      search, status, payment,
+    });
+  }
+
+  @Patch(":id/status") @Roles(Role.SHOPKEEPER, Role.EMPLOYEE, Role.ADMIN)
+  @ApiOperation({ summary: "Pack / deliver / cancel an order (customer notified)" })
+  setStatus(
+    @CurrentUser() user: AuthenticatedUser, @Param("id") id: string,
+    @Body() dto: { status: string },
+  ) { return this.orders.setStatus(user, id, dto.status); }
 
   @Post(":id/confirm") @Roles(Role.SHOPKEEPER, Role.EMPLOYEE)
   @ApiOperation({ summary: "Seller/employee verifies TrxID and confirms" })

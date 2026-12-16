@@ -12,6 +12,13 @@ import { OtpCode } from "./otp-code.model";
 import { PermissionRecord } from "./permission.model";
 import { Product } from "./product.model";
 import { ProductPriceHistory } from "./product-price-history.model";
+import { Creditor } from "./creditor.model";
+import { CreditorEntry } from "./creditor-entry.model";
+import { BakiCustomer } from "./baki-customer.model";
+import { BakiEntry } from "./baki-entry.model";
+import { Expense } from "./expense.model";
+import { Sale } from "./sale.model";
+import { Wishlist } from "./wishlist.model";
 import { ProductVariant } from "./product-variant.model";
 import { RefreshToken } from "./refresh-token.model";
 import { RoleRecord } from "./role.model";
@@ -21,11 +28,11 @@ import { SubscriptionPlan } from "./subscription-plan.model";
 import { User } from "./user.model";
 export {
   AdminMessageLog, AuditLog, Business, Category, ContactMessage, EmployeeJoinRequest, Market,
-  Notification, Order, OtpCode, ProductPriceHistory, PermissionRecord, Product, ProductVariant,
+  Notification, Order, OtpCode, ProductPriceHistory, Wishlist, Sale, Expense, BakiCustomer, BakiEntry, Creditor, CreditorEntry, PermissionRecord, Product, ProductVariant,
   RefreshToken, RoleRecord, SidebarMenuRecord, User,
 };
 export const databaseModels: ModelCtor[] = [
   User, Business, EmployeeJoinRequest, OtpCode, RefreshToken, Notification,
-  Product, ProductVariant, ProductPriceHistory, Market, Category, RoleRecord, PermissionRecord,
+  Product, ProductVariant, ProductPriceHistory, Wishlist, Sale, Expense, BakiCustomer, BakiEntry, Creditor, CreditorEntry, Market, Category, RoleRecord, PermissionRecord,
   SidebarMenuRecord, AuditLog, Order, ContactMessage, SubscriptionPlan, SiteSetting, AdminMessageLog,
 ];

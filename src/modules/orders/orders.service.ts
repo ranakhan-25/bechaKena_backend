@@ -2,12 +2,14 @@ import {
   BadRequestException, ForbiddenException, Injectable, NotFoundException,
 } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
+import { Op } from "sequelize";
 import { Role } from "../../common/constants/roles";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { normalisePhone } from "../../common/utils/phone";
 import { Business } from "../../database/models/business.model";
 import { Order } from "../../database/models/order.model";
 import { Product } from "../../database/models/product.model";
+import { User } from "../../database/models/user.model";
 import { AccessService } from "../access/access.service";
 import type { CreateOrderDto, PaymentNumbersDto } from "./dto/orders.dto";
 
@@ -25,6 +27,7 @@ export class OrdersService {
     @InjectModel(Order) private readonly orders: typeof Order,
     @InjectModel(Product) private readonly products: typeof Product,
     @InjectModel(Business) private readonly businesses: typeof Business,
+    @InjectModel(User) private readonly users: typeof User,
   ) {}
 
   private shape(o: Order) {
@@ -88,15 +91,60 @@ export class OrdersService {
     };
   }
 
-  /** Customer: own orders. Seller/employee: own-shop orders. */
-  async mine(user: AuthenticatedUser) {
-    const where = user.role === Role.CUSTOMER
-      ? { customerId: user.id }
-      : user.role === Role.EMPLOYEE && user.sellerId
-        ? { sellerId: user.sellerId }
-        : { sellerId: user.id };
-    const rows = await this.orders.findAll({ where, order: [["createdAt", "DESC"]] });
-    return { items: rows.map((o) => this.shape(o)) };
+  /** Customer: own. Seller/employee: own-shop. Admin: all.
+   *  Search/filter/pagination backend-side, default 5/page. */
+  async mine(user: AuthenticatedUser, q: {
+    page?: number; perPage?: number; search?: string; status?: string; payment?: string;
+  } = {}) {
+    const where: Record<string, unknown> = user.role === Role.ADMIN ? {}
+      : user.role === Role.CUSTOMER ? { customerId: user.id }
+      : { sellerId: user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id };
+    if (q.status) where.status = q.status;
+    if (q.payment) where.paymentMethod = q.payment;
+    if (q.search) where[Op.or as never] = [
+      { productName: { [Op.iLike]: `%${q.search}%` } },
+      { phone: { [Op.iLike]: `%${q.search}%` } },
+      { paymentTrxId: { [Op.iLike]: `%${q.search}%` } },
+    ];
+    const perPage = [5, 10, 20, 50].includes(Number(q.perPage)) ? Number(q.perPage) : 5;
+    const page = Math.max(1, Number(q.page) || 1);
+    const { rows, count } = await this.orders.findAndCountAll({
+      where, order: [["createdAt", "DESC"]], limit: perPage, offset: (page - 1) * perPage,
+    });
+    const items = [];
+    for (const o of rows) {
+      const [customer, product] = await Promise.all([
+        this.users.findByPk(o.customerId), this.products.findByPk(o.productId),
+      ]);
+      items.push({
+        ...this.shape(o),
+        customerName: customer?.name ?? null,
+        productImage: product?.images?.[0] ?? null,
+      });
+    }
+    return { items, total: count, page, perPage };
+  }
+
+  /** Status flow confirm -> packed -> delivered / cancelled. */
+  async setStatus(user: AuthenticatedUser, id: string, status: string) {
+    const allowed = ["packed", "delivered", "cancelled"];
+    if (!allowed.includes(status)) throw new BadRequestException("ভুল status");
+    const sellerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
+    const order = await this.orders.findOne({
+      where: user.role === Role.ADMIN ? { id } : { id, sellerId },
+    });
+    if (!order) throw new NotFoundException("অর্ডার পাওয়া যায়নি");
+    if (["delivered", "rejected", "cancelled"].includes(order.status))
+      throw new BadRequestException("এই অর্ডার শেষ হয়ে গেছে");
+    await order.update({ status: status as never, decidedBy: user.id, decidedAt: new Date() });
+    if (status === "cancelled") {
+      const product = await this.products.findByPk(order.productId);
+      if (product) await product.update({ stockQuantity: product.stockQuantity + order.quantity });
+    }
+    await this.access.audit(user, `order.${status}`, "order", order.id, null, { status });
+    await this.access.notify(order.customerId, "order_decision", "অর্ডারের অবস্থা বদলেছে",
+      `“${order.productName}” অর্ডারের অবস্থা এখন: ${status}`, "/dashboard/orders", { orderId: order.id });
+    return this.shape(order);
   }
 
   /** Seller/employee verifies the TrxID and confirms or rejects. */
