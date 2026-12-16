@@ -106,7 +106,9 @@ export class ProductsController {
 
   @Public() @Get(":id")
   @ApiOperation({ summary: "Public product details (active only)" })
-  details(@Param("id") id: string) { return this.catalog.publicProduct(id); }
+  details(@CurrentUser() user: AuthenticatedUser | undefined, @Param("id") id: string) {
+    return this.catalog.publicProduct(id, user);
+  }
 
   @Post() @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("product.create")
   @ApiConsumes("multipart/form-data")
@@ -171,7 +173,9 @@ export class BusinessesController {
 
   @Public() @Get(":id")
   @ApiOperation({ summary: "Public business details (approved only)" })
-  details(@Param("id") id: string) { return this.catalog.publicBusiness(id); }
+  details(@CurrentUser() user: AuthenticatedUser | undefined, @Param("id") id: string) {
+    return this.catalog.publicBusiness(id, user);
+  }
 
   @Post() @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("business.create")
   @ApiConsumes("multipart/form-data")
@@ -240,7 +244,9 @@ export class MarketsController {
 
   @Public() @Get(":id")
   @ApiOperation({ summary: "Public market details with its approved businesses" })
-  details(@Param("id") id: string) { return this.catalog.publicMarket(id); }
+  details(@CurrentUser() user: AuthenticatedUser | undefined, @Param("id") id: string) {
+    return this.catalog.publicMarket(id, user);
+  }
 }
 
 @ApiTags("public")

@@ -140,11 +140,29 @@ export class CatalogService {
     })), count, q);
   }
 
-  async publicProduct(id: string) {
-    const p = await this.products.findOne({ where: { id, status: "active" } });
-    if (!p) throw new NotFoundException("পণ্য পাওয়া যায়নি");
+  /** Details visibility (bug fix, 2026-12-16): a card the owner can
+   *  see must open. Public/guest = published (active) only; the
+   *  owner, an employee of that business and admin may also open a
+   *  pending/suspended product (e.g. from the dashboard card or the
+   *  public-page link) instead of a false "not found". */
+  private canViewUnpublished(
+    user: AuthenticatedUser | undefined,
+    ownerId: string | null | undefined,
+  ): boolean {
+    if (!user) return false;
+    if (user.role === Role.ADMIN) return true;
+    if (ownerId && user.id === ownerId) return true;
+    return Boolean(ownerId && user.sellerId && user.sellerId === ownerId);
+  }
+
+  async publicProduct(id: string, user?: AuthenticatedUser) {
+    const p = await this.products.findByPk(id);
+    const bizRow = p?.businessId ? await this.businesses.findByPk(p.businessId) : null;
+    const ownerId = p?.ownerId ?? bizRow?.ownerId ?? null;
+    if (!p || (p.status !== "active" && !this.canViewUnpublished(user, ownerId)))
+      throw new NotFoundException("পণ্য পাওয়া যায়নি");
     const [biz, variants, history, relatedRows] = await Promise.all([
-      p.businessId ? this.businesses.findByPk(p.businessId) : null,
+      Promise.resolve(bizRow),
       this.variants.findAll({ where: { productId: p.id } }),
       this.priceHistory.findAll({ where: { productId: p.id }, order: [["createdAt", "DESC"]], limit: 20 }),
       // Related: same category or same business, real active only.
@@ -171,7 +189,8 @@ export class CatalogService {
       viewCount: p.viewCount ?? 0, shareCount: p.shareCount ?? 0,
       wishlistCount: await this.wishlists.count({ where: { productId: p.id } }),
       imageUrl: p.images?.[0] ?? null,
-      business: biz && biz.status === "approved"
+      business: biz && (biz.status === "approved"
+        || this.canViewUnpublished(user, biz.ownerId))
         ? { id: biz.id, name: biz.name, location: biz.location, imageUrl: coverOf(biz), images: imagesOf(biz), bkashNumber: biz.bkashNumber, nagadNumber: biz.nagadNumber,
             phone: biz.phone ?? null,
             email: biz.contactEmail ?? (biz.ownerId
@@ -238,9 +257,10 @@ export class CatalogService {
     })), count, q);
   }
 
-  async publicBusiness(id: string) {
-    const b = await this.businesses.findOne({ where: { id, status: "approved" } });
-    if (!b) throw new NotFoundException("ব্যবসা পাওয়া যায়নি");
+  async publicBusiness(id: string, user?: AuthenticatedUser) {
+    const b = await this.businesses.findByPk(id);
+    if (!b || (b.status !== "approved" && !this.canViewUnpublished(user, b.ownerId)))
+      throw new NotFoundException("ব্যবসা পাওয়া যায়নি");
     const [market, productRows, productTotal] = await Promise.all([
       b.marketId ? this.markets.findByPk(b.marketId) : null,
       this.products.findAll({
@@ -283,9 +303,11 @@ export class CatalogService {
     })), count, q);
   }
 
-  async publicMarket(id: string) {
-    const m = await this.markets.findOne({ where: { id, status: "approved" } });
-    if (!m) throw new NotFoundException("মার্কেট পাওয়া যায়নি");
+  async publicMarket(id: string, user?: AuthenticatedUser) {
+    const m = await this.markets.findByPk(id);
+    const requesterId = m?.creatorId ?? null;
+    if (!m || (m.status !== "approved" && !this.canViewUnpublished(user, requesterId)))
+      throw new NotFoundException("মার্কেট পাওয়া যায়নি");
     const businesses = await this.businesses.findAll({
       where: { marketId: m.id, status: "approved" }, order: [["createdAt", "DESC"]],
     });
@@ -593,7 +615,14 @@ export class CatalogService {
     category?: string; status?: string; stock?: string;
   } = {}) {
     const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
-    const where: Record<string, unknown> = user.role === Role.ADMIN ? {} : { ownerId };
+    // Old rows may lack owner_id; they still belong to the owner of
+    // their business, so list + details must find them (2026-12-16).
+    const ownBusinessIds = user.role === Role.ADMIN ? []
+      : (await this.businesses.findAll({ where: { ownerId }, attributes: ["id"] }))
+        .map((b) => b.id);
+    const where: Record<string, unknown> = user.role === Role.ADMIN ? {}
+      : { [Op.or]: [{ ownerId }, ...(ownBusinessIds.length
+          ? [{ businessId: { [Op.in]: ownBusinessIds } }] : [])] };
     if (q.search) where.name = { [Op.iLike]: `%${q.search}%` };
     if (q.category) where.category = q.category;
     if (q.status) where.status = q.status;
@@ -629,11 +658,12 @@ export class CatalogService {
    *  ownership-scoped; analytics only with product.analytics. */
   async myProductDetails(user: AuthenticatedUser, id: string) {
     const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
-    const p = await this.products.findOne({
-      where: user.role === Role.ADMIN ? { id } : { id, ownerId },
-      paranoid: false,
-    });
-    if (!p) throw new NotFoundException("পণ্য পাওয়া যায়নি");
+    const p = await this.products.findOne({ where: { id }, paranoid: false });
+    const bizOwnerId = p?.businessId
+      ? (await this.businesses.findByPk(p.businessId))?.ownerId ?? null : null;
+    if (!p || (user.role !== Role.ADMIN
+      && p.ownerId !== ownerId && bizOwnerId !== ownerId))
+      throw new NotFoundException("পণ্য পাওয়া যায়নি");
     const [variants, history, business] = await Promise.all([
       this.variants.findAll({ where: { productId: p.id } }),
       this.priceHistory.findAll({ where: { productId: p.id }, order: [["createdAt", "DESC"]], limit: 20 }),
