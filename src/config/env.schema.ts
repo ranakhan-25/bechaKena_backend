@@ -12,13 +12,18 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
 
-  // Database (PostgreSQL via Sequelize) — set the real values in `.env`.
+  // Database (PostgreSQL via Sequelize) — set the real values in `.env` or DATABASE_URL.
+  DATABASE_URL: z.string().default(""),
   DB_HOST: z.string().min(1).default("localhost"),
   DB_PORT: z.coerce.number().int().positive().default(5432),
   DB_NAME: z.string().min(1).default("bechakena"),
   DB_USER: z.string().min(1).default("postgres"),
   DB_PASSWORD: z.string().default(""),
   DB_DIALECT: z.enum(["postgres"]).default("postgres"),
+  DB_SSL: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   DB_LOGGING: z
     .enum(["true", "false"])
     .default("false")
@@ -90,11 +95,11 @@ export const envSchema = z.object({
   if (env.NODE_ENV !== "production") {
     return;
   }
-  if (!env.DB_PASSWORD || env.DB_PASSWORD.startsWith("change-me")) {
+  if (!env.DATABASE_URL && (!env.DB_PASSWORD || env.DB_PASSWORD.startsWith("change-me"))) {
     ctx.addIssue({
       code: "custom",
       path: ["DB_PASSWORD"],
-      message: "DB_PASSWORD must be set to the real database password in production",
+      message: "DB_PASSWORD (or DATABASE_URL) must be set in production",
     });
   }
   for (const key of ["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET"] as const) {

@@ -18,13 +18,27 @@ import { databaseModels } from "./models";
 export function buildSequelizeOptions(
   config: ConfigService<Env, true>,
 ): SequelizeOptions {
+  const databaseUrl = config.get("DATABASE_URL", { infer: true });
+  const parsed = databaseUrl ? new URL(databaseUrl) : null;
+  const useSsl =
+    config.get("DB_SSL", { infer: true }) ||
+    parsed?.searchParams.get("sslmode") === "require";
+
   return {
     dialect: config.get("DB_DIALECT", { infer: true }),
-    host: config.get("DB_HOST", { infer: true }),
-    port: config.get("DB_PORT", { infer: true }),
-    database: config.get("DB_NAME", { infer: true }),
-    username: config.get("DB_USER", { infer: true }),
-    password: config.get("DB_PASSWORD", { infer: true }),
+    host: parsed ? parsed.hostname : config.get("DB_HOST", { infer: true }),
+    port: parsed
+      ? Number(parsed.port || 5432)
+      : config.get("DB_PORT", { infer: true }),
+    database: parsed
+      ? parsed.pathname.replace(/^\//, "")
+      : config.get("DB_NAME", { infer: true }),
+    username: parsed
+      ? decodeURIComponent(parsed.username)
+      : config.get("DB_USER", { infer: true }),
+    password: parsed
+      ? decodeURIComponent(parsed.password)
+      : config.get("DB_PASSWORD", { infer: true }),
     // SQL logging is development-only, even if DB_LOGGING=true in prod.
     logging:
       config.get("DB_LOGGING", { infer: true }) &&
@@ -45,6 +59,7 @@ export function buildSequelizeOptions(
     },
     dialectOptions: {
       connectionTimeoutMillis: 5_000,
+      ...(useSsl ? { ssl: { require: true, rejectUnauthorized: false } } : {}),
     },
   };
 }

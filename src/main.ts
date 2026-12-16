@@ -13,6 +13,11 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService<Env, true>);
 
+  // Trust Render / reverse proxy headers so req.ip and secure cookies work.
+  if (config.get('NODE_ENV', { infer: true }) === 'production') {
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  }
+
   app.setGlobalPrefix('api/v1');
   app.use(helmet());
   app.use(cookieParser());

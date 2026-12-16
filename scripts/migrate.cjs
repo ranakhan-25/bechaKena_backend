@@ -6,12 +6,25 @@ for (const line of (fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf8") : 
   const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i);
   if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
 }
-const sequelize = new Sequelize(process.env.DB_NAME || "bechakena", process.env.DB_USER || "postgres", process.env.DB_PASSWORD || "", {
-  host: process.env.DB_HOST || "localhost",
-  port: Number(process.env.DB_PORT || 5432),
-  dialect: process.env.DB_DIALECT || "postgres",
-  logging: process.env.DB_LOGGING === "true" ? console.log : false,
-});
+const databaseUrl = process.env.DATABASE_URL;
+const parsed = databaseUrl ? new URL(databaseUrl) : null;
+const useSsl =
+  process.env.DB_SSL === "true" ||
+  parsed?.searchParams.get("sslmode") === "require";
+const sequelize = new Sequelize(
+  parsed ? parsed.pathname.replace(/^\//, "") : process.env.DB_NAME || "bechakena",
+  parsed ? decodeURIComponent(parsed.username) : process.env.DB_USER || "postgres",
+  parsed ? decodeURIComponent(parsed.password) : process.env.DB_PASSWORD || "",
+  {
+    host: parsed ? parsed.hostname : process.env.DB_HOST || "localhost",
+    port: parsed ? Number(parsed.port || 5432) : Number(process.env.DB_PORT || 5432),
+    dialect: process.env.DB_DIALECT || "postgres",
+    logging: process.env.DB_LOGGING === "true" ? console.log : false,
+    ...(useSsl
+      ? { dialectOptions: { ssl: { require: true, rejectUnauthorized: false } } }
+      : {}),
+  },
+);
 (async () => {
   const dir = path.join(__dirname, "..", "src", "database", "migrations");
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".cjs")).sort();
