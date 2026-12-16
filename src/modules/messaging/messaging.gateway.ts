@@ -39,11 +39,11 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   async handleConnection(client: Socket) {
     try {
       const cookieName = this.config.get("ACCESS_TOKEN_COOKIE", { infer: true });
-      const cookies = Object.fromEntries(
+      const cookies: Record<string, string> = Object.fromEntries(
         (client.handshake.headers.cookie ?? "").split(";")
-          .map((part) => part.trim().split("="))
-          .filter((pair) => pair.length === 2)
-          .map(([k, v]) => [k, decodeURIComponent(v)]),
+          .map((part: string): string[] => part.trim().split("="))
+          .filter((pair: string[]): boolean => pair.length === 2)
+          .map(([k, v]: string[]): [string, string] => [k, decodeURIComponent(v)]),
       );
       const token = cookies[cookieName];
       if (!token) throw new Error("no token");
