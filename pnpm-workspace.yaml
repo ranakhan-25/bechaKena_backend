@@ -1,3 +1,6 @@
 allowBuilds:
   '@parcel/watcher': true
   '@scarf/scarf': false
+minimumReleaseAgeExclude:
+  - '@nestjs/platform-socket.io@12.7.1'
+  - '@nestjs/websockets@12.7.1'
