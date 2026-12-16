@@ -85,3 +85,44 @@ export function uploadedFileUrl(
   const base = config.get("PUBLIC_BASE_URL", { infer: true }).replace(/\/$/, "");
   return `${base}/uploads/${file.filename}`;
 }
+
+/**
+ * Chat attachment (image/video/voice — one system, user rule
+ * 2026-12-16). Type from mimetype, size caps enforced again in
+ * the controller per type: image ≤5MB, audio ≤10MB, video ≤50MB.
+ */
+export const CHAT_ATTACHMENT_TYPES: Record<string, "image" | "video" | "audio"> = {
+  "image/jpeg": "image", "image/png": "image", "image/webp": "image", "image/gif": "image",
+  "video/mp4": "video", "video/webm": "video", "video/quicktime": "video",
+  "audio/webm": "audio", "audio/ogg": "audio", "audio/mpeg": "audio",
+  "audio/mp4": "audio", "audio/x-m4a": "audio", "audio/wav": "audio", "audio/x-wav": "audio",
+};
+export const CHAT_ATTACHMENT_MAX: Record<"image" | "video" | "audio", number> = {
+  image: 5 * 1024 * 1024, audio: 10 * 1024 * 1024, video: 50 * 1024 * 1024,
+};
+export const chatUploadOptions = {
+  storage: diskStorage({
+    destination: (_req: unknown, _file: Express.Multer.File, cb: (e: Error | null, dest: string) => void) => {
+      const dir = join(process.cwd(), process.env.UPLOAD_DIR || "uploads", "messages");
+      mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (_req: unknown, file: Express.Multer.File, cb: (e: Error | null, name: string) => void) => {
+      const ext = extname(file.originalname).toLowerCase()
+        || (file.mimetype === "audio/webm" ? ".webm" : "");
+      cb(null, `${Date.now()}-${randomUUID()}${ext}`);
+    },
+  }),
+  limits: { fileSize: 50 * 1024 * 1024, files: 1 },
+  fileFilter: (_req: unknown, file: Express.Multer.File, cb: (e: Error | null, ok: boolean) => void) => {
+    if (!CHAT_ATTACHMENT_TYPES[file.mimetype])
+      return cb(new BadRequestException("শুধু ছবি, ভিডিও বা ভয়েস পাঠানো যাবে"), false);
+    cb(null, true);
+  },
+};
+export function chatAttachmentUrl(
+  config: ConfigService<Env, true>, file: Express.Multer.File,
+): string {
+  const base = config.get("PUBLIC_BASE_URL", { infer: true }).replace(/\/$/, "");
+  return `${base}/uploads/messages/${file.filename}`;
+}

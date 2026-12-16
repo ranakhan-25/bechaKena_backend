@@ -27,6 +27,10 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   }
 
   canActivate(context: ExecutionContext) {
+    // Socket.IO handlers authenticate in the gateway itself
+    // (cookie JWT on connect); the HTTP passport guard cannot
+    // read a socket handshake and would block every message.
+    if (context.getType() !== 'http') return true;
     // Always run passport so a valid cookie session is attached;
     // handleRequest decides whether missing auth is an error.
     return super.canActivate(context);

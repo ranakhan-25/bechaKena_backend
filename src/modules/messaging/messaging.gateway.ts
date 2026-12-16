@@ -88,6 +88,24 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     return this.online.has(userId);
   }
 
+  /** REST-sent message (text/attachment) → realtime to both sides. */
+  emitMessage(result: { message: unknown; conversationId: string; recipientId: string | null }) {
+    this.server.to(`conversation:${result.conversationId}`)
+      .emit("message:new", result.message);
+    if (result.recipientId)
+      this.server.to(`user:${result.recipientId}`)
+        .emit("message:new", result.message);
+  }
+
+  /** Edited message → realtime update on the other side's board. */
+  emitEdited(result: { message: unknown; conversationId: string; recipientId: string | null }) {
+    this.server.to(`conversation:${result.conversationId}`)
+      .emit("message:edited", result.message);
+    if (result.recipientId)
+      this.server.to(`user:${result.recipientId}`)
+        .emit("message:edited", result.message);
+  }
+
   @SubscribeMessage("conversation:join")
   async join(@ConnectedSocket() client: Socket, @MessageBody() body: { conversationId: string }) {
     const user = client.data.user;
@@ -110,11 +128,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     if (!user) return { ok: false };
     try {
       const result = await this.messaging.send(user, body.conversationId, body.body);
-      this.server.to(`conversation:${body.conversationId}`)
-        .emit("message:new", result.message);
-      if (result.recipientId)
-        this.server.to(`user:${result.recipientId}`)
-          .emit("message:new", result.message);
+      this.emitMessage(result);
       return { ok: true, message: result.message };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "failed" };

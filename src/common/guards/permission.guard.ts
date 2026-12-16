@@ -19,6 +19,7 @@ import type { AuthenticatedUser } from "../types/authenticated-user";
 export class PermissionGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
   canActivate(context: ExecutionContext): boolean {
+    if (context.getType() !== 'http') return true; // WS: gateway auth
     const required = this.reflector.getAllAndOverride<string[] | undefined>(
       REQUIRED_PERMISSION_KEY, [context.getHandler(), context.getClass()],
     );

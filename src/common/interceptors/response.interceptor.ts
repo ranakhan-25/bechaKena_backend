@@ -13,9 +13,11 @@ import { map, type Observable } from 'rxjs';
 @Injectable()
 export class ResponseInterceptor<T> implements NestInterceptor<T, { success: true; data: T }> {
   intercept(
-    _context: ExecutionContext,
+    context: ExecutionContext,
     next: CallHandler<T>,
   ): Observable<{ success: true; data: T }> {
+    // Socket.IO acks keep their own shape ({ ok, message }).
+    if (context.getType() !== 'http') return next.handle() as never;
     return next.handle().pipe(map((data) => ({ success: true as const, data })));
   }
 }

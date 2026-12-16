@@ -17,6 +17,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
+    if (host.getType() !== 'http') {
+      // Socket.IO: gateway handlers return { ok: false } acks;
+      // never try to write an HTTP response to a socket.
+      this.logger.error(`WS error: ${exception instanceof Error ? exception.message : String(exception)}`);
+      return;
+    }
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();

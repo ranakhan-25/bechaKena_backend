@@ -99,30 +99,65 @@ export class MessagingService {
       limit: perPage, offset: (page - 1) * perPage,
     });
     await this.markRead(user, conv);
+    const senderIds = [...new Set(rows.map((m) => m.senderId))];
+    const senders = await this.users.findAll({ where: { id: senderIds } });
+    const byId = new Map(senders.map((u) => [u.id, u]));
     return {
       conversation: await this.shapeConversation(user, conv),
-      items: rows.reverse().map((m) => this.shapeMessage(m)),
+      items: rows.reverse().map((m) => this.shapeMessage(m, byId.get(m.senderId))),
       total: count, page, perPage,
     };
   }
 
-  async send(user: AuthenticatedUser, id: string, body: string) {
+  async send(
+    user: AuthenticatedUser, id: string, body: string,
+    attachment?: {
+      url: string; type: "image" | "video" | "audio";
+      name?: string | null; size?: number | null; durationSeconds?: number | null;
+    },
+  ) {
     const conv = await this.requireAccess(user, id);
     const side = this.sideOf(user, conv)!;
     const text = (body ?? "").trim();
-    if (!text) throw new BadRequestException("মেসেজ লিখুন");
+    if (!text && !attachment) throw new BadRequestException("মেসেজ লিখুন");
     if (text.length > 2000) throw new BadRequestException("মেসেজ সর্বোচ্চ ২০০০ অক্ষর");
     const message = await this.messages.create({
       conversationId: id, senderId: user.id, senderSide: side, body: text,
+      attachmentUrl: attachment?.url ?? null,
+      attachmentType: attachment?.type ?? null,
+      attachmentName: attachment?.name ?? null,
+      attachmentSize: attachment?.size ?? null,
+      durationSeconds: attachment?.durationSeconds ?? null,
     } as never);
     await conv.update({ lastMessageAt: new Date() } as never);
     const recipientId = side === "CUSTOMER" ? conv.sellerId : conv.customerId;
     const sender = await this.users.findByPk(user.id);
+    const preview = text || (attachment?.type === "image" ? "📷 ছবি"
+      : attachment?.type === "video" ? "🎬 ভিডিও" : "🎤 ভয়েস মেসেজ");
     if (recipientId)
       await this.access.notify(recipientId, "message_new", "নতুন মেসেজ এসেছে",
-        `${sender?.name ?? ""}: ${text.slice(0, 80)}`,
+        `${sender?.name ?? ""}: ${preview.slice(0, 80)}`,
         `/messages/${conv.id}`, { conversationId: conv.id });
-    return { message: this.shapeMessage(message), conversationId: id, recipientId };
+    return { message: this.shapeMessage(message, sender ?? undefined), conversationId: id, recipientId };
+  }
+
+  /** Edit own message only (user rule, 2026-12-16) — server-side. */
+  async edit(user: AuthenticatedUser, id: string, messageId: string, body: string) {
+    const conv = await this.requireAccess(user, id);
+    const side = this.sideOf(user, conv)!;
+    const message = await this.messages.findOne({
+      where: { id: messageId, conversationId: id },
+    });
+    if (!message) throw new NotFoundException("মেসেজ পাওয়া যায়নি");
+    if (message.senderId !== user.id)
+      throw new ForbiddenException("শুধু নিজের পাঠানো মেসেজ সম্পাদনা করা যাবে");
+    const text = (body ?? "").trim();
+    if (!text && !message.attachmentUrl) throw new BadRequestException("মেসেজ লিখুন");
+    if (text.length > 2000) throw new BadRequestException("মেসেজ সর্বোচ্চ ২০০০ অক্ষর");
+    await message.update({ body: text, editedAt: new Date() } as never);
+    const recipientId = side === "CUSTOMER" ? conv.sellerId : conv.customerId;
+    const sender = await this.users.findByPk(user.id);
+    return { message: this.shapeMessage(message, sender ?? undefined), conversationId: id, recipientId };
   }
 
   async markRead(user: AuthenticatedUser, convOrId: Conversation | string) {
@@ -149,10 +184,18 @@ export class MessagingService {
     return conv;
   }
 
-  shapeMessage(m: Message) {
+  shapeMessage(m: Message, sender?: User) {
     return {
       id: m.id, conversationId: m.conversationId, senderId: m.senderId,
       senderSide: m.senderSide, body: m.body,
+      senderName: sender?.name ?? null,
+      senderImage: sender?.imageUrl ?? null,
+      attachmentUrl: m.attachmentUrl ?? null,
+      attachmentType: m.attachmentType ?? null,
+      attachmentName: m.attachmentName ?? null,
+      attachmentSize: m.attachmentSize ?? null,
+      durationSeconds: m.durationSeconds ?? null,
+      editedAt: m.editedAt ? new Date(m.editedAt).toISOString() : null,
       readAt: m.readAt ? new Date(m.readAt).toISOString() : null,
       createdAt: new Date(m.createdAt).toISOString(),
     };
@@ -182,7 +225,11 @@ export class MessagingService {
       businessName: business?.name ?? null,
       customerName: customer?.name ?? null,
       customerImage: customer?.imageUrl ?? null,
-      lastMessage: last?.body ?? null,
+      lastMessage: last
+        ? last.body || (last.attachmentType === "image" ? "📷 ছবি"
+            : last.attachmentType === "video" ? "🎬 ভিডিও"
+            : last.attachmentType === "audio" ? "🎤 ভয়েস মেসেজ" : "")
+        : null,
       lastMessageAt: conv.lastMessageAt
         ? new Date(conv.lastMessageAt).toISOString()
         : new Date(conv.createdAt).toISOString(),
