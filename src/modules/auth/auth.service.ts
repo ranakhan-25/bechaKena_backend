@@ -189,7 +189,7 @@ export class AuthService {
     if (pendingBusiness)
       await this.access.notifyAdmins(
         "business_approval", "নতুন ব্যবসা অনুমোদনের অনুরোধ",
-        `“${pendingBusiness.name}” — মালিক: ${user.name}, ক্যাটাগরি: ${pendingBusiness.category}, লোকেশন: ${pendingBusiness.location}। অনুমোদন বা প্রত্যাখ্যান করুন।`,
+        `“${pendingBusiness.name}” — মালিক: ${user.name}, ফোন: ${pendingBusiness.phone}, ইমেইল: ${pendingBusiness.contactEmail ?? user.email}, ক্যাটাগরি: ${pendingBusiness.category}, লোকেশন: ${pendingBusiness.location}। অনুমোদন বা প্রত্যাখ্যান করুন।`,
         "/dashboard/businesses", { businessId: pendingBusiness.id }, "business.approve",
       );
     await this.tokens.issueCookies(res, user, req);

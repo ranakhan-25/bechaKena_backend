@@ -922,7 +922,7 @@ export class CatalogService {
       const owner = args.ownerId ? await this.users.findByPk(args.ownerId) : null;
       await this.access.notifyAdmins(
         "business_approval", "নতুন ব্যবসা অনুমোদনের অনুরোধ",
-        `“${business.name}” — মালিক: ${owner?.name ?? business.ownerName}, ক্যাটাগরি: ${business.category}, লোকেশন: ${business.location}। অনুমোদন বা প্রত্যাখ্যান করুন।`,
+        `“${business.name}” — মালিক: ${owner?.name ?? business.ownerName}, ফোন: ${business.phone}, ইমেইল: ${business.contactEmail ?? owner?.email ?? ""}, ক্যাটাগরি: ${business.category}, লোকেশন: ${business.location}। অনুমোদন বা প্রত্যাখ্যান করুন।`,
         "/dashboard/businesses", { businessId: business.id }, "business.approve",
       );
     }
@@ -963,12 +963,12 @@ export class CatalogService {
     } as never);
     await this.access.audit(user, "market.request", "market", market.id, null,
       { name: market.name });
+    const account = await this.users.findByPk(user.id);
     await this.access.notifyAdmins(
       "market_request", "নতুন মার্কেট তৈরির অনুরোধ",
-      `“${market.name}” মার্কেটের অনুরোধ এসেছে। অনুমোদন বা প্রত্যাখ্যান করুন।`,
+      `“${market.name}” মার্কেটের অনুরোধ এসেছে — লোকেশন: ${market.location}, ফোন: ${market.contactPhone ?? ""}, অনুরোধকারী: ${account?.name ?? ""} (${account?.email ?? ""})। অনুমোদন বা প্রত্যাখ্যান করুন।`,
       "/dashboard/markets", { marketId: market.id },
     );
-    const account = await this.users.findByPk(user.id);
     return shapeMarketRequest(market, {
       requesterName: account?.name ?? "", businessName: business?.name,
     });

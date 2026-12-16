@@ -30,6 +30,7 @@ export const envSchema = z.object({
   MAIL_USER: z.string().default(""),
   MAIL_PASSWORD: z.string().default(""),
   MAIL_FROM: z.string().default(""),
+  ADMIN_NOTIFICATION_EMAIL: z.string().default(""),
 
   JWT_ACCESS_SECRET: z.string().min(16, "JWT_ACCESS_SECRET must be at least 16 characters"),
   JWT_ACCESS_EXPIRES_IN: z.string().default("15m"),

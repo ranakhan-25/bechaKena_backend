@@ -1,5 +1,8 @@
 import { BadRequestException, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { InjectModel } from "@nestjs/sequelize";
+import * as nodemailer from "nodemailer";
+import type { Env } from "../../config/env.schema";
 import {
   BUILT_IN_ROLES, CATEGORY_CATALOGUE, DEFAULT_MENUS_BY_ROLE,
   DEFAULT_PERMISSIONS_BY_ROLE, PERMISSION_CATALOGUE, SIDEBAR_MENU_CATALOGUE,
@@ -43,6 +46,7 @@ export class AccessService implements OnModuleInit {
   private roleCache = new Map<string, { permissions: string[]; menus: string[] } | null>();
 
   constructor(
+    private readonly config: ConfigService<Env, true>,
     @InjectModel(RoleRecord) private readonly roles: typeof RoleRecord,
     @InjectModel(PermissionRecord) private readonly permissions: typeof PermissionRecord,
     @InjectModel(SidebarMenuRecord) private readonly menus: typeof SidebarMenuRecord,
@@ -417,5 +421,54 @@ export class AccessService implements OnModuleInit {
     }
     for (const recipient of recipients.values())
       await this.notify(recipient.id, type, title, body, href, metadata);
+    // Nodemailer email to admins for new business/market/product
+    // (user rule, 2026-12-16) — background, never blocks create.
+    if (["business_approval", "market_request", "product_pending_publish"].includes(type))
+      void this.emailAdmins(admins.map((a) => a.email), title, body, href);
+  }
+
+  /** Background admin email; honest log when SMTP not configured. */
+  async emailAdmins(
+    adminEmails: string[], title: string, body: string, href?: string,
+  ): Promise<void> {
+    try {
+      const host = this.config.get("MAIL_HOST", { infer: true });
+      const user = this.config.get("MAIL_USER", { infer: true });
+      const pass = this.config.get("MAIL_PASSWORD", { infer: true });
+      if (!host || !user || !pass) {
+        this.logger.warn(
+          "Admin email not sent: MAIL_HOST/MAIL_USER/MAIL_PASSWORD not configured in .env",
+        );
+        return;
+      }
+      const extra = this.config.get("ADMIN_NOTIFICATION_EMAIL", { infer: true });
+      const to = [...new Set([...adminEmails, ...(extra ? [extra] : [])])].filter(Boolean);
+      if (!to.length) {
+        this.logger.warn("Admin email not sent: no admin email address found");
+        return;
+      }
+      const frontend = this.config.get("FRONTEND_URL", { infer: true });
+      const link = href ? `${frontend.replace(/\/$/, "")}${href}` : frontend;
+      const transporter = nodemailer.createTransport({
+        host,
+        port: this.config.get("MAIL_PORT", { infer: true }),
+        secure: this.config.get("MAIL_PORT", { infer: true }) === 465,
+        auth: { user, pass },
+      });
+      await transporter.sendMail({
+        from: this.config.get("MAIL_FROM", { infer: true }) || user,
+        to,
+        subject: `[বেচাকেনা] ${title}`,
+        text: `${title}\n\n${body}\n\nসময়: ${new Date().toLocaleString("bn-BD")}\nঅনুমোদনের page: ${link}`,
+        html: `<div style="font-family:sans-serif"><h2>${title}</h2><p>${body}</p>`
+          + `<p>সময়: ${new Date().toLocaleString("bn-BD")}</p>`
+          + `<p><a href="${link}">Admin dashboard-এ অনুমোদন করুন</a></p></div>`,
+      });
+      this.logger.log(`Admin email sent to ${to.join(", ")}: ${title}`);
+    } catch (error) {
+      this.logger.error(
+        `Admin email failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }
