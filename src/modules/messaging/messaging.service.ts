@@ -160,6 +160,22 @@ export class MessagingService {
     return { message: this.shapeMessage(message, sender ?? undefined), conversationId: id, recipientId };
   }
 
+  /** Delete own message only (user rule, 2026-12-16) — soft
+   *  delete, server-side; other side gets realtime removal. */
+  async remove(user: AuthenticatedUser, id: string, messageId: string) {
+    const conv = await this.requireAccess(user, id);
+    const side = this.sideOf(user, conv)!;
+    const message = await this.messages.findOne({
+      where: { id: messageId, conversationId: id },
+    });
+    if (!message) throw new NotFoundException("মেসেজ পাওয়া যায়নি");
+    if (message.senderId !== user.id)
+      throw new ForbiddenException("শুধু নিজের পাঠানো মেসেজ মুছে ফেলা যাবে");
+    await message.destroy();
+    const recipientId = side === "CUSTOMER" ? conv.sellerId : conv.customerId;
+    return { messageId, conversationId: id, recipientId };
+  }
+
   async markRead(user: AuthenticatedUser, convOrId: Conversation | string) {
     const conv = typeof convOrId === "string"
       ? await this.requireAccess(user, convOrId) : convOrId;
