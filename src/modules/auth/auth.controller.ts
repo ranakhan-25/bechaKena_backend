@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, Req, Res, UploadedFiles, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, Patch, Post, Query, Req, Res, UploadedFiles, UseInterceptors } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import { ApiConsumes, ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
@@ -63,6 +63,17 @@ export class AuthController {
 
   @Public() @Throttle(AUTH_THROTTLE) @Post("reset-password")
   reset(@Body() dto: ResetPasswordDto) { return this.auth.resetPassword(dto); }
+
+  @Get("preferences") @ApiCookieAuth()
+  @ApiOperation({ summary: "Own UI preferences (font/size/accent)" })
+  preferences(@CurrentUser() user: AuthenticatedUser) { return this.auth.preferences(user.id); }
+
+  @Patch("preferences") @ApiCookieAuth()
+  @ApiOperation({ summary: "Save own UI preferences (never site CMS)" })
+  updatePreferences(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: { font?: string; fontSize?: string; accent?: string },
+  ) { return this.auth.updatePreferences(user.id, body ?? {}); }
 
   @Get("me") @ApiCookieAuth()
   @ApiOperation({ summary: "Current session user from httpOnly cookie" })

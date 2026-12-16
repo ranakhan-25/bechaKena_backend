@@ -1,5 +1,6 @@
+import { Type } from "class-transformer";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from "class-validator";
+import { IsEmail, IsNumber, IsEnum, IsOptional, IsString, MinLength } from "class-validator";
 import { Role } from "../../../common/constants/roles";
 import { OtpPurpose } from "../../../database/models/otp-code.model";
 
@@ -15,6 +16,8 @@ export class RegisterDto {
   @ApiPropertyOptional() @IsOptional() @IsString() businessPhone?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() businessLocation?: string;
   @ApiPropertyOptional() @IsOptional() @IsEmail() businessEmail?: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber() businessLatitude?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber() businessLongitude?: number;
   @ApiPropertyOptional() @IsOptional() @IsString() businessPassword?: string;
   /** Admin invite secret (production admin registration only). */
   @ApiPropertyOptional() @IsOptional() @IsString() adminSecret?: string;

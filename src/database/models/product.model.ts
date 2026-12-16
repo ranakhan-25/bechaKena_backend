@@ -23,6 +23,9 @@ export class Product extends Model {
   /** ক্রয়মূল্য — owner/admin only, never public (2026-12-16). */
   @Column({ type: DataType.DECIMAL(14, 2), allowNull: true }) declare costPrice: string | null;
   @Column({ type: DataType.INTEGER, defaultValue: 0 }) declare shareCount: number;
+  @Column({ type: DataType.DECIMAL(14, 2), allowNull: true }) declare offerPrice: string | null;
+  @Column({ type: DataType.DATE, allowNull: true }) declare offerStartsAt: Date | null;
+  @Column({ type: DataType.DATE, allowNull: true }) declare offerEndsAt: Date | null;
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: "active" }) declare status: ProductStatus;
   @Column({ type: DataType.UUID, allowNull: true }) declare decidedBy: string | null;
   @Column({ type: DataType.DATE, allowNull: true }) declare decidedAt: Date | null;

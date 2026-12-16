@@ -294,6 +294,19 @@ export class AdminManagedService {
           "/dashboard", { businessId: row.id },
         );
     }
+    if (kind === "products" && dto.status && before.status !== nextStatus
+      && nextStatus === "active") {
+      const product = row as unknown as Product;
+      if (product.ownerId)
+        await this.access.notify(product.ownerId, "product_published",
+          "আপনার পণ্য প্রকাশিত হয়েছে",
+          `“${row.name}” এখন সবার কাছে দেখা যাচ্ছে।`,
+          `/products/${row.id}`, { productId: row.id });
+      if (product.businessId) {
+        const followers = await this.catalog.notifyFollowersNewProduct(product).catch(() => 0);
+        void followers;
+      }
+    }
     return this.shapeRow(kind, row);
   }
 

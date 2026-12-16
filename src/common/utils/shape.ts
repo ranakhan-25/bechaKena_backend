@@ -21,6 +21,28 @@ export const imagesOf = (row: { images?: string[] | null; imageUrl?: string | nu
 export const coverOf = (row: { images?: string[] | null; imageUrl?: string | null }): string | null =>
   imagesOf(row)[0] ?? null;
 
+/** Offer (2026-12-16): active only inside its date window and
+ *  below the মূল্য; effective price is what checkout charges. */
+export function offerOf(p: {
+  retailPrice: string | number; offerPrice?: string | number | null;
+  offerStartsAt?: Date | string | null; offerEndsAt?: Date | string | null;
+}) {
+  const price = Number(p.retailPrice);
+  const offerPrice = p.offerPrice != null ? Number(p.offerPrice) : null;
+  const now = Date.now();
+  const started = !p.offerStartsAt || new Date(p.offerStartsAt).getTime() <= now;
+  const notEnded = !p.offerEndsAt || new Date(p.offerEndsAt).getTime() >= now;
+  const active = offerPrice != null && offerPrice > 0 && offerPrice < price && started && notEnded;
+  return {
+    offerActive: active,
+    offerPrice: active ? offerPrice : null,
+    offerPercent: active ? Math.round(((price - offerPrice!) / price) * 100) : null,
+    offerStartsAt: p.offerStartsAt ? new Date(p.offerStartsAt).toISOString() : null,
+    offerEndsAt: p.offerEndsAt ? new Date(p.offerEndsAt).toISOString() : null,
+    effectivePrice: active ? offerPrice! : price,
+  };
+}
+
 export function shapeCategory(c: Category, counts?: { productCount: number; businessCount: number }) {
   return {
     key: c.key, nameBn: c.nameBn, nameEn: c.nameEn,
@@ -67,6 +89,7 @@ export function shapeManagedProduct(p: Product, extra: ManagedExtra = {}) {
     wholesalePrice: Number(p.wholesalePrice), stockQuantity: p.stockQuantity,
     category: p.category, description: p.description,
     ownerEmail: extra.ownerEmail ?? null, ownerPhone: extra.ownerPhone ?? null,
+    ...offerOf(p),
     ownerId: p.ownerId ?? null, businessId: p.businessId ?? null,
     creatorId: p.creatorId ?? null, creatorName: extra.creatorName ?? null,
     creatorRole: p.creatorRole ?? null, contactPhone: null,

@@ -172,6 +172,9 @@ export class AuthService {
       const b = await this.businesses.create({
         ownerId: u.id, name: dto.businessName!.trim(), category: dto.businessCategory!, ownerName: dto.ownerName!.trim(),
         phone: businessPhone, location: dto.businessLocation!.trim(),
+        contactEmail: dto.businessEmail?.trim().toLowerCase() || base.email,
+        latitude: dto.businessLatitude ?? null,
+        longitude: dto.businessLongitude ?? null,
         imageUrl: businessImageUrls[0], images: businessImageUrls, videoUrl: this.fileUrl(files.businessVideo?.[0]),
         videoName: files.businessVideo?.[0]?.originalname ?? null,
         // Approval first (2026-12-14): pending until admin approves.
@@ -338,6 +341,34 @@ export class AuthService {
     await user.update({ passwordHash: await bcrypt.hash(dto.newPassword, 12) });
     await this.tokens.revokeAll(user.id);
     return { message: "পাসওয়ার্ড বদলানো হয়েছে, নতুন পাসওয়ার্ড দিয়ে লগইন করুন" };
+  }
+
+  /** Personal UI preferences (own font/size/accent only). */
+  async preferences(userId: string) {
+    const user = await this.users.findByPk(userId);
+    if (!user) throw new UnauthorizedException("সেশন শেষ হয়ে গেছে, আবার লগইন করুন");
+    return {
+      font: user.uiFont ?? "default",
+      fontSize: user.uiFontSize ?? "normal",
+      accent: user.uiAccent ?? "emerald",
+    };
+  }
+
+  async updatePreferences(
+    userId: string,
+    input: { font?: string; fontSize?: string; accent?: string },
+  ) {
+    const user = await this.users.findByPk(userId);
+    if (!user) throw new UnauthorizedException("সেশন শেষ হয়ে গেছে, আবার লগইন করুন");
+    const fonts = ["default", "hind-siliguri", "noto-sans-bengali", "baloo-da-2"];
+    const sizes = ["small", "normal", "large"];
+    const accents = ["emerald", "teal", "blue", "amber", "rose", "violet"];
+    await user.update({
+      uiFont: input.font && fonts.includes(input.font) ? input.font : user.uiFont,
+      uiFontSize: input.fontSize && sizes.includes(input.fontSize) ? input.fontSize : user.uiFontSize,
+      uiAccent: input.accent && accents.includes(input.accent) ? input.accent : user.uiAccent,
+    } as never);
+    return this.preferences(userId);
   }
 
   async me(userId: string): Promise<SessionUser> {

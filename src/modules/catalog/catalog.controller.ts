@@ -110,21 +110,50 @@ export class ProductsController {
 
   @Post() @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("product.create")
   @ApiConsumes("multipart/form-data")
-  @ApiOperation({ summary: "ব্যবসায়ী adds a product to his own business (1–10 images, variants)" })
+  @ApiOperation({ summary: "ব্যবসায়ী adds a product (pending publish; admin publishes)" })
   @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "video", maxCount: 1 }], catalogUploadOptions))
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateProductDto,
+    @UploadedFiles() files: ProductFiles,
+  ) { return this.catalog.createProduct(user, dto, files ?? {}); }
+
   @Patch(":id/price") @ApiCookieAuth() @Roles(Role.SHOPKEEPER, Role.EMPLOYEE)
-  @ApiOperation({ summary: "Owner/employee updates own product price (history recorded)" })
+  @ApiOperation({ summary: "Owner price update before publish only (published = admin)" })
   updatePrice(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id") id: string,
     @Body() dto: UpdateProductPriceDto,
   ) { return this.catalog.updateProductPrice(user, id, dto); }
 
-  create(
+  @Patch(":id") @ApiCookieAuth() @Roles(Role.SHOPKEEPER, Role.EMPLOYEE, Role.ADMIN)
+  @ApiConsumes("multipart/form-data")
+  @ApiOperation({ summary: "Owner product update before publish; published blocked server-side" })
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "video", maxCount: 1 }], catalogUploadOptions))
+  updateOwn(
     @CurrentUser() user: AuthenticatedUser,
-    @Body() dto: CreateProductDto,
+    @Param("id") id: string,
+    @Body() dto: Record<string, string>,
     @UploadedFiles() files: ProductFiles,
-  ) { return this.catalog.createProduct(user, dto, files ?? {}); }
+  ) {
+    return this.catalog.updateOwnProduct(user, id, {
+      name: dto.name, category: dto.category, description: dto.description,
+      retailPrice: dto.retailPrice !== undefined ? Number(dto.retailPrice) : undefined,
+      videoUrl: dto.videoUrl, variants: dto.variants,
+      offerPrice: dto.offerPrice !== undefined && dto.offerPrice !== ""
+        ? Number(dto.offerPrice) : undefined,
+      offerPercent: dto.offerPercent ? Number(dto.offerPercent) : undefined,
+      offerStartsAt: dto.offerStartsAt, offerEndsAt: dto.offerEndsAt,
+    }, files ?? {});
+  }
+
+  @Post(":id/request-change") @ApiCookieAuth() @Roles(Role.SHOPKEEPER, Role.EMPLOYEE)
+  @ApiOperation({ summary: "Ask admin to change a published product" })
+  requestChange(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") id: string,
+    @Body() body: { note?: string },
+  ) { return this.catalog.requestProductChange(user, id, body?.note); }
 }
 
 @ApiTags("businesses")

@@ -1,3 +1,4 @@
+import { offerOf } from "../../common/utils/shape";
 import {
   BadRequestException, ForbiddenException, Injectable, NotFoundException,
 } from "@nestjs/common";
@@ -12,6 +13,7 @@ import { Product } from "../../database/models/product.model";
 import { User } from "../../database/models/user.model";
 import { AccessService } from "../access/access.service";
 import type { CreateOrderDto, PaymentNumbersDto } from "./dto/orders.dto";
+import { SslcommerzService } from "./sslcommerz.service";
 
 /**
  * Orders (user rule, 2026-12-16): customer buys from product
@@ -24,6 +26,7 @@ import type { CreateOrderDto, PaymentNumbersDto } from "./dto/orders.dto";
 export class OrdersService {
   constructor(
     private readonly access: AccessService,
+    private readonly sslcommerz: SslcommerzService,
     @InjectModel(Order) private readonly orders: typeof Order,
     @InjectModel(Product) private readonly products: typeof Product,
     @InjectModel(Business) private readonly businesses: typeof Business,
@@ -40,6 +43,7 @@ export class OrdersService {
       phone: o.phone, paymentMethod: o.paymentMethod,
       paymentSenderNumber: o.paymentSenderNumber,
       paymentTrxId: o.paymentTrxId, status: o.status,
+      gatewayStatus: o.gatewayStatus, gatewayCardType: o.gatewayCardType,
       createdAt: new Date(o.get("createdAt") as Date).toISOString(),
     };
   }
@@ -57,8 +61,11 @@ export class OrdersService {
       throw new BadRequestException("পর্যাপ্ত স্টক নেই / Not enough stock");
     const business = product.businessId
       ? await this.businesses.findByPk(product.businessId) : null;
-    const unitPrice = Number(product.retailPrice);
+    const unitPrice = offerOf(product).effectivePrice;
     const hasTrx = Boolean(dto.paymentTrxId?.trim());
+    if (dto.paymentMethod === "sslcommerz" && !this.sslcommerz.configured)
+      throw new BadRequestException(
+        "Online payment এখনো চালু হয়নি — manual bKash/Nagad TrxID দিয়ে অর্ডার করুন");
     const order = await this.orders.create({
       customerId: user.id, productId: product.id,
       businessId: product.businessId, sellerId: product.ownerId,
@@ -71,24 +78,139 @@ export class OrdersService {
       phone, paymentMethod: dto.paymentMethod,
       paymentSenderNumber: dto.paymentSenderNumber?.trim() || null,
       paymentTrxId: dto.paymentTrxId?.trim() || null,
-      status: hasTrx ? "pending_verification" : "pending_payment",
+      status: dto.paymentMethod === "sslcommerz" ? "pending_payment"
+        : hasTrx ? "pending_verification" : "pending_payment",
+      gatewayTranId: dto.paymentMethod === "sslcommerz" ? undefined : null,
     } as never);
+    if (dto.paymentMethod === "sslcommerz")
+      await order.update({ gatewayTranId: order.id } as never);
     await product.update({ stockQuantity: product.stockQuantity - dto.quantity });
     await this.access.audit(user, "order.create", "order", order.id, null,
       { productId: product.id, quantity: dto.quantity, totalPrice: order.totalPrice });
-    if (product.ownerId)
+    if (product.ownerId && dto.paymentMethod !== "sslcommerz")
       await this.access.notify(product.ownerId, "order_new", "নতুন অর্ডার এসেছে",
         `“${product.name}” × ${dto.quantity} — ${dto.paymentMethod === "bkash" ? "bKash" : "Nagad"} TrxID যাচাই করুন।`,
         "/dashboard/orders", { orderId: order.id });
     await this.access.notify(user.id, "order_created", "অর্ডার তৈরি হয়েছে",
       `“${product.name}” অর্ডারটি পেমেন্ট যাচাইয়ের অপেক্ষায় আছে।`,
       "/dashboard/orders", { orderId: order.id });
+    if (dto.paymentMethod === "sslcommerz") {
+      try {
+        const customer = await this.users.findByPk(user.id);
+        const session = await this.sslcommerz.createSession({
+          orderId: order.id,
+          amount: Number(order.totalPrice),
+          productName: product.name,
+          customerName: customer?.name ?? "Customer",
+          customerEmail: user.email ?? "",
+          customerPhone: phone,
+          customerAddress: dto.deliveryLocation?.trim() || business?.location || "Bangladesh",
+        });
+        return {
+          ...this.shape(order),
+          businessName: business?.name ?? null,
+          gatewayUrl: session.gatewayUrl,
+          testMode: this.sslcommerz.testMode,
+        };
+      } catch (error) {
+        // Session failed: release the reserved stock, fail the order.
+        await order.update({ status: "failed", gatewayStatus: "SESSION_FAILED" } as never);
+        await product.update({ stockQuantity: product.stockQuantity + dto.quantity });
+        throw new BadRequestException(
+          error instanceof Error ? error.message : "Online payment শুরু করা যায়নি");
+      }
+    }
     return {
       ...this.shape(order),
       businessName: business?.name ?? null,
       paymentNumber: dto.paymentMethod === "bkash"
         ? business?.bkashNumber ?? null : business?.nagadNumber ?? null,
     };
+  }
+
+  /** Checkout payment options: SSLCommerz availability + test mode. */
+  paymentOptions() {
+    return {
+      sslcommerz: this.sslcommerz.configured,
+      testMode: this.sslcommerz.testMode,
+      sandbox: this.sslcommerz.isSandbox,
+    };
+  }
+
+  /**
+   * SSLCommerz success/fail/cancel/IPN (2026-12-16). The redirect
+   * is never trusted: success/IPN run the Order Validation API
+   * with val_id and only VALID/VALIDATED + amount + currency BDT
+   * + tran_id match confirms. Idempotent: an already-confirmed or
+   * already-failed/cancelled order is left untouched, so a
+   * repeated IPN never double-counts or restores stock twice.
+   */
+  async sslcommerzCallback(
+    kind: "success" | "fail" | "cancel" | "ipn",
+    body: Record<string, string | undefined>,
+  ): Promise<{ orderId: string; result: "success" | "fail" | "cancel" }> {
+    const orderId = body.tran_id || body.value_a || "";
+    const order = orderId ? await this.orders.findByPk(orderId) : null;
+    if (!order) return { orderId, result: "fail" };
+    if (["confirmed", "packed", "delivered"].includes(order.status))
+      return { orderId, result: "success" };
+    if (["failed", "cancelled", "rejected"].includes(order.status))
+      return { orderId, result: order.status === "cancelled" ? "cancel" : "fail" };
+
+    if (kind === "fail" || kind === "cancel") {
+      await this.failGatewayOrder(order, kind === "cancel" ? "cancelled" : "failed",
+        (body.status || kind).toUpperCase());
+      return { orderId, result: kind };
+    }
+
+    const valId = body.val_id;
+    const validation = valId ? await this.sslcommerz.validate(valId) : null;
+    const valid = validation &&
+      ["VALID", "VALIDATED"].includes(validation.status) &&
+      validation.currency === "BDT" &&
+      validation.tranId === order.id &&
+      Math.abs(validation.amount - Number(order.totalPrice)) < 0.01;
+    if (!valid) {
+      if (kind === "success")
+        await this.failGatewayOrder(order, "failed", validation?.status || "INVALID");
+      return { orderId, result: "fail" };
+    }
+    await order.update({
+      status: "confirmed",
+      gatewayValId: valId,
+      gatewayBankTranId: validation.bankTranId,
+      gatewayCardType: validation.cardType,
+      gatewayStatus: validation.status,
+      decidedAt: new Date(),
+    } as never);
+    await this.access.audit(
+      { id: order.customerId, role: "CUSTOMER" }, "order.sslcommerz_paid",
+      "order", order.id, null,
+      { valId, bankTranId: validation.bankTranId, cardType: validation.cardType });
+    if (order.sellerId)
+      await this.access.notify(order.sellerId, "order_new", "নতুন অর্ডার — online payment হয়েছে",
+        `“${order.productName}” × ${order.quantity} — SSLCommerz payment নিশ্চিত হয়েছে।`,
+        "/dashboard/orders", { orderId: order.id });
+    await this.access.notify(order.customerId, "order_decision", "Payment সফল হয়েছে",
+      `“${order.productName}” অর্ডারের online payment নিশ্চিত হয়েছে।`,
+      "/dashboard/orders", { orderId: order.id });
+    return { orderId, result: "success" };
+  }
+
+  private async failGatewayOrder(
+    order: Order, status: "failed" | "cancelled", gatewayStatus: string,
+  ) {
+    await order.update({ status, gatewayStatus, decidedAt: new Date() } as never);
+    const product = await this.products.findByPk(order.productId);
+    if (product)
+      await product.update({ stockQuantity: product.stockQuantity + order.quantity });
+    await this.access.audit(
+      { id: order.customerId, role: "CUSTOMER" }, `order.sslcommerz_${status}`,
+      "order", order.id, null, { gatewayStatus });
+    await this.access.notify(order.customerId, "order_decision",
+      status === "cancelled" ? "Payment বাতিল হয়েছে" : "Payment হয়নি",
+      `“${order.productName}” অর্ডারের online payment ${status === "cancelled" ? "বাতিল" : "সম্পন্ন"} হয়নি। আবার চেষ্টা করতে পারেন।`,
+      "/dashboard/orders", { orderId: order.id });
   }
 
   /** Customer: own. Seller/employee: own-shop. Admin: all.

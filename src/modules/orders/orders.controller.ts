@@ -1,7 +1,9 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, Res } from "@nestjs/common";
 import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Role } from "../../common/constants/roles";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { Public } from "../../common/decorators/public.decorator";
+import { SslcommerzService } from "./sslcommerz.service";
 import { Roles } from "../../common/decorators/roles.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { CreateOrderDto, PaymentNumbersDto } from "./dto/orders.dto";
@@ -10,12 +12,47 @@ import { OrdersService } from "./orders.service";
 @ApiTags("orders") @ApiCookieAuth()
 @Controller("orders")
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly sslcommerz: SslcommerzService,
+  ) {}
 
   @Post() @Roles(Role.CUSTOMER)
   @ApiOperation({ summary: "ক্রেতা orders a product (server price/stock, bKash/Nagad manual TrxID)" })
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateOrderDto) {
     return this.orders.create(user, dto);
+  }
+
+  @Public() @Get("payment/options")
+  @ApiOperation({ summary: "Checkout payment options (SSLCommerz on/test mode)" })
+  paymentOptions() { return this.orders.paymentOptions(); }
+
+  // SSLCommerz callbacks: browser success/fail/cancel (form POST,
+  // redirect back to the frontend) + server-to-server IPN.
+  // Validation inside the service decides — never the redirect.
+  @Public() @Post("payment/sslcommerz/success")
+  async sslSuccess(@Body() body: Record<string, string>, @Res() res: { redirect: (url: string) => void }) {
+    const { orderId, result } = await this.orders.sslcommerzCallback("success", body);
+    res.redirect(this.sslcommerz.frontendReturn(result, orderId));
+  }
+
+  @Public() @Post("payment/sslcommerz/fail")
+  async sslFail(@Body() body: Record<string, string>, @Res() res: { redirect: (url: string) => void }) {
+    const { orderId, result } = await this.orders.sslcommerzCallback("fail", body);
+    res.redirect(this.sslcommerz.frontendReturn(result, orderId));
+  }
+
+  @Public() @Post("payment/sslcommerz/cancel")
+  async sslCancel(@Body() body: Record<string, string>, @Res() res: { redirect: (url: string) => void }) {
+    const { orderId, result } = await this.orders.sslcommerzCallback("cancel", body);
+    res.redirect(this.sslcommerz.frontendReturn(result, orderId));
+  }
+
+  @Public() @Post("payment/sslcommerz/ipn")
+  @ApiOperation({ summary: "SSLCommerz IPN (idempotent, validation-API checked)" })
+  async sslIpn(@Body() body: Record<string, string>) {
+    const { result } = await this.orders.sslcommerzCallback("ipn", body);
+    return { received: true, result };
   }
 
   @Get("mine")

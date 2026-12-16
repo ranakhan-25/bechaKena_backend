@@ -16,6 +16,10 @@ export class Business extends Model {
   @Column({ type: DataType.STRING, allowNull: false }) declare category: string;
   @Column({ type: DataType.STRING, allowNull: false }) declare ownerName: string;
   @Column({ type: DataType.STRING, allowNull: false }) declare phone: string;
+  /** Contact email shown to buyers on product/business details (2026-12-16). */
+  @Column({ type: DataType.STRING, allowNull: true }) declare contactEmail: string | null;
+  @Column({ type: DataType.DECIMAL(10, 7), allowNull: true }) declare latitude: string | null;
+  @Column({ type: DataType.DECIMAL(10, 7), allowNull: true }) declare longitude: string | null;
   @Column({ type: DataType.STRING, allowNull: false }) declare location: string;
   /** Cover image (= images[0]); kept for backward compatibility. */
   @Column({ type: DataType.STRING, allowNull: true }) declare imageUrl: string | null;

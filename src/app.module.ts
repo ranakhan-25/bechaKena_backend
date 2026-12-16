@@ -24,6 +24,8 @@ import { ExpensesModule } from "./modules/expenses/expenses.module";
 import { SalesModule } from "./modules/sales/sales.module";
 import { OrdersModule } from './modules/orders/orders.module';
 import { SiteSettingsModule } from './modules/site-settings/site-settings.module';
+import { MessagingModule } from './modules/messaging/messaging.module';
+import { FollowsModule } from './modules/follows/follows.module';
 
 /**
  * Root module. Feature modules (users, shops, products, orders, ledger,
@@ -50,6 +52,8 @@ import { SiteSettingsModule } from './modules/site-settings/site-settings.module
     NotificationsModule,
     OrdersModule, SalesModule, ExpensesModule, BakiModule, CreditorsModule,
     SiteSettingsModule,
+    MessagingModule,
+    FollowsModule,
     HealthModule,
   ],
   providers: [

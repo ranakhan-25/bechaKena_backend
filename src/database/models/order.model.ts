@@ -1,6 +1,6 @@
 import { Column, DataType, Model, Table } from "sequelize-typescript";
-export type OrderStatus = "pending_payment" | "pending_verification" | "confirmed" | "packed" | "delivered" | "rejected" | "cancelled";
-export type PaymentMethod = "bkash" | "nagad";
+export type OrderStatus = "pending_payment" | "pending_verification" | "confirmed" | "packed" | "delivered" | "rejected" | "cancelled" | "failed";
+export type PaymentMethod = "bkash" | "nagad" | "sslcommerz";
 /**
  * Customer order (user rule, 2026-12-16). Price is computed
  * server-side from the product row; payment is manual bKash/Nagad
@@ -28,6 +28,12 @@ export class Order extends Model {
   /** Number the customer sent money from (manual flow). */
   @Column({ type: DataType.STRING, allowNull: true }) declare paymentSenderNumber: string | null;
   @Column({ type: DataType.STRING, allowNull: true }) declare paymentTrxId: string | null;
+  /** SSLCommerz gateway fields (2026-12-16); tran_id = order id. */
+  @Column({ type: DataType.STRING, allowNull: true }) declare gatewayTranId: string | null;
+  @Column({ type: DataType.STRING, allowNull: true }) declare gatewayValId: string | null;
+  @Column({ type: DataType.STRING, allowNull: true }) declare gatewayBankTranId: string | null;
+  @Column({ type: DataType.STRING, allowNull: true }) declare gatewayCardType: string | null;
+  @Column({ type: DataType.STRING, allowNull: true }) declare gatewayStatus: string | null;
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: "pending_payment" }) declare status: OrderStatus;
   @Column({ type: DataType.UUID, allowNull: true }) declare decidedBy: string | null;
   @Column({ type: DataType.DATE, allowNull: true }) declare decidedAt: Date | null;

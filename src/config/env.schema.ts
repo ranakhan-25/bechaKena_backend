@@ -72,6 +72,18 @@ export const envSchema = z.object({
 
   // Uploads (local disk for now; use object storage in production).
   UPLOAD_DIR: z.string().default("uploads"),
+
+  // SSLCommerz hosted checkout (user decision, 2026-12-16).
+  // Sandbox is ON by default; with no store credentials the
+  // official sandbox test store is used (UI shows "Test mode").
+  // Live: set own SSLCOMMERZ_STORE_ID/PASSWORD + IS_SANDBOX=false.
+  SSLCOMMERZ_STORE_ID: z.string().default(""),
+  SSLCOMMERZ_STORE_PASSWORD: z.string().default(""),
+  SSLCOMMERZ_IS_SANDBOX: z.enum(["true", "false"]).default("true")
+    .transform((v) => v === "true"),
+  // Public backend URL for SSLCommerz success/fail/cancel/IPN
+  // callbacks (live domain in production; localhost gets no IPN).
+  BACKEND_PUBLIC_URL: z.string().default(""),
 }).superRefine((env, ctx) => {
   // Production must never run with placeholder/dev values.
   if (env.NODE_ENV !== "production") {

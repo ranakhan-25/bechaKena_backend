@@ -43,6 +43,10 @@ export class User extends Model {
   @Column({ type: DataType.DECIMAL(14, 2), allowNull: true }) declare salary: string | null;
   /** Employee joining date (owner-entered); null = account creation date. */
   @Column({ type: DataType.DATEONLY, allowNull: true }) declare joinedAt: string | null;
+  /** Personal UI preferences (own font/size/accent only). */
+  @Column({ type: DataType.STRING, allowNull: true }) declare uiFont: string | null;
+  @Column({ type: DataType.STRING, allowNull: true }) declare uiFontSize: string | null;
+  @Column({ type: DataType.STRING, allowNull: true }) declare uiAccent: string | null;
   @Column({ type: DataType.UUID, allowNull: true }) declare businessId: string | null;
   @Column({ type: DataType.JSONB, allowNull: true }) declare staffPermissions: string[] | null;
   /**

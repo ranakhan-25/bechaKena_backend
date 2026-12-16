@@ -6,6 +6,11 @@ import {
 import { PaginationQueryDto } from "../../../common/dto/pagination-query.dto";
 
 export class PublicListQueryDto extends PaginationQueryDto {
+  @IsOptional() @IsString() offer?: string;
+  @IsOptional() @IsString() sort?: string;
+  @IsOptional() @Type(() => Number) @IsNumber() minPrice?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() maxPrice?: number;
+  @IsOptional() @IsString() stock?: string;
   @IsOptional() @IsString() search?: string;
   @IsOptional() @IsString() location?: string;
   @IsOptional() @IsString() category?: string;
@@ -22,6 +27,11 @@ export class CreateProductDto {
   @IsOptional() @IsString() variants?: string;
   /** Optional product video URL (or multipart `video` upload). */
   @IsOptional() @IsString() @MaxLength(500) videoUrl?: string;
+  /** Offer: price OR percent, with start/end window. */
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) offerPrice?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) offerPercent?: number;
+  @IsOptional() @IsString() offerStartsAt?: string;
+  @IsOptional() @IsString() offerEndsAt?: string;
   /** Admin create only: owner/business the product belongs to. */
   @IsOptional() @IsString() ownerId?: string;
   @IsOptional() @IsString() businessId?: string;
@@ -37,6 +47,10 @@ export class CreateBusinessDto {
   @IsString() @MinLength(1) businessCategory!: string;
   @IsString() @MinLength(2) ownerName!: string;
   @IsString() businessPhone!: string;
+  /** Contact email shown to buyers (optional). */
+  @IsOptional() @IsEmail() businessEmail?: string;
+  @IsOptional() @Type(() => Number) @IsNumber() latitude?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() longitude?: number;
   @IsString() @MinLength(2) businessLocation!: string;
   /** Admin create only: ব্যবসায়ী account the business belongs to. */
   @IsOptional() @IsString() ownerId?: string;

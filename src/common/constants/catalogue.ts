@@ -101,6 +101,12 @@ export const PERMISSION_CATALOGUE: PermissionSeed[] = [
     "module": "baki"
   },
   {
+    "key": "message.reply",
+    "nameBn": "ক্রেতার মেসেজের reply দেওয়া (কর্মচারী)",
+    "nameEn": "Reply to customer messages (employee)",
+    "module": "message"
+  },
+  {
     "key": "product.analytics",
     "nameBn": "পণ্যের analytics (view/share/wishlist) দেখা",
     "nameEn": "View product analytics (views/shares/wishlist)",

@@ -9,8 +9,8 @@ export class CreateOrderDto {
   @IsIn(["delivery", "pickup"]) fulfilment!: "delivery" | "pickup";
   @IsOptional() @IsString() @MaxLength(300) deliveryLocation?: string;
   @IsString() phone!: string;
-  /** Only bKash / Nagad (project rule). */
-  @IsIn(["bkash", "nagad"]) paymentMethod!: "bkash" | "nagad";
+  /** Manual bKash/Nagad TrxID, or SSLCommerz online payment. */
+  @IsIn(["bkash", "nagad", "sslcommerz"]) paymentMethod!: "bkash" | "nagad" | "sslcommerz";
   @IsOptional() @IsString() @MaxLength(30) paymentSenderNumber?: string;
   @IsOptional() @IsString() @MinLength(4) @MaxLength(40) paymentTrxId?: string;
 }

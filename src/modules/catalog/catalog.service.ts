@@ -9,7 +9,7 @@ import { paginated } from "../../common/dto/pagination-query.dto";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { normalisePhone } from "../../common/utils/phone";
 import {
-  coverOf, imagesOf, shapeCategory, shapeManagedBusiness, shapeManagedMarket,
+  coverOf, imagesOf, offerOf, shapeCategory, shapeManagedBusiness, shapeManagedMarket,
   shapeManagedProduct, shapeMarketRequest,
 } from "../../common/utils/shape";
 import {
@@ -25,6 +25,7 @@ import { ProductPriceHistory } from "../../database/models/product-price-history
 import { Wishlist } from "../../database/models/wishlist.model";
 import { ProductVariant } from "../../database/models/product-variant.model";
 import { ProductAnalyticsEvent } from "../../database/models/product-analytics-event.model";
+import { BusinessFollow } from "../../database/models/business-follow.model";
 import { User } from "../../database/models/user.model";
 import { AccessService } from "../access/access.service";
 import type {
@@ -57,6 +58,7 @@ export class CatalogService {
     @InjectModel(ContactMessage) private readonly contactMessages: typeof ContactMessage,
     @InjectModel(User) private readonly users: typeof User,
     @InjectModel(ProductAnalyticsEvent) private readonly analyticsEvents: typeof ProductAnalyticsEvent,
+    @InjectModel(BusinessFollow) private readonly businessFollows: typeof BusinessFollow,
   ) {}
 
   // ---------- public reads ----------
@@ -73,6 +75,14 @@ export class CatalogService {
 
   async listPublicProducts(q: PublicListQueryDto) {
     const where: Record<string, unknown> = { status: "active" };
+    if (q.offer === "1" || q.offer === "true") {
+      const now = new Date();
+      where.offerPrice = { [Op.ne]: null };
+      where[Op.and as never] = [
+        { [Op.or]: [{ offerStartsAt: null }, { offerStartsAt: { [Op.lte]: now } }] },
+        { [Op.or]: [{ offerEndsAt: null }, { offerEndsAt: { [Op.gte]: now } }] },
+      ];
+    }
     if (q.category) where.category = q.category;
     if (q.search) where.name = { [Op.iLike]: `%${q.search}%` };
     let businessIds: string[] | null = null;
@@ -94,14 +104,26 @@ export class CatalogService {
       businessIds = [...rows.map((r) => r.id), ...inMarkets.map((r) => r.id)];
       where.businessId = { [Op.in]: businessIds.length ? businessIds : ["00000000-0000-0000-0000-000000000000"] };
     }
+    if (q.stock === "1") where.stockQuantity = { [Op.gt]: 0 };
+    if (q.minPrice !== undefined || q.maxPrice !== undefined) {
+      const range: Record<symbol, number> = {};
+      if (q.minPrice !== undefined) range[Op.gte] = q.minPrice;
+      if (q.maxPrice !== undefined) range[Op.lte] = q.maxPrice;
+      where.retailPrice = range;
+    }
+    const order: [string, string][] =
+      q.sort === "price_asc" ? [["retailPrice", "ASC"]]
+      : q.sort === "price_desc" ? [["retailPrice", "DESC"]]
+      : q.sort === "popular" ? [["viewCount", "DESC"]]
+      : [["createdAt", "DESC"]];
     const { rows, count } = await this.products.findAndCountAll({
-      where, order: [["createdAt", "DESC"]], limit: q.limit, offset: q.skip,
+      where, order: order as never, limit: q.limit, offset: q.skip,
     });
     const bizById = await this.businessMap(rows.map((r) => r.businessId));
     const catByKey = await this.categoryMap(rows.map((r) => r.category));
     const prevById = await this.previousPrices(rows.map((r) => r.id));
     return paginated(rows.map((p) => ({
-      id: p.id, name: p.name, price: Number(p.retailPrice),
+      id: p.id, name: p.name, price: offerOf(p).effectivePrice, ...offerOf(p),
       imageUrl: p.images?.[0] ?? undefined,
       businessName: p.businessId ? bizById.get(p.businessId)?.name : undefined,
       categoryName: catByKey.get(p.category)?.nameBn ?? p.category,
@@ -109,6 +131,10 @@ export class CatalogService {
       stockQuantity: p.stockQuantity, images: p.images ?? [],
       wholesalePrice: Number(p.wholesalePrice), videoUrl: p.videoUrl ?? null,
       location: p.businessId ? bizById.get(p.businessId)?.location : undefined,
+      latitude: p.businessId && bizById.get(p.businessId)?.latitude != null
+        ? Number(bizById.get(p.businessId)!.latitude) : null,
+      longitude: p.businessId && bizById.get(p.businessId)?.longitude != null
+        ? Number(bizById.get(p.businessId)!.longitude) : null,
       previousPrice: prevById.get(p.id) ?? null,
       viewCount: p.viewCount ?? 0, shareCount: p.shareCount ?? 0,
     })), count, q);
@@ -135,7 +161,7 @@ export class CatalogService {
     ]);
     const catByKey = await this.categoryMap([p.category, ...relatedRows.map((r) => r.category)]);
     return {
-      id: p.id, name: p.name, price: Number(p.retailPrice),
+      id: p.id, name: p.name, price: offerOf(p).effectivePrice, ...offerOf(p),
       retailPrice: Number(p.retailPrice), wholesalePrice: Number(p.wholesalePrice),
       category: p.category,
       categoryName: catByKey.get(p.category)?.nameBn ?? p.category,
@@ -146,7 +172,10 @@ export class CatalogService {
       wishlistCount: await this.wishlists.count({ where: { productId: p.id } }),
       imageUrl: p.images?.[0] ?? null,
       business: biz && biz.status === "approved"
-        ? { id: biz.id, name: biz.name, location: biz.location, imageUrl: coverOf(biz), images: imagesOf(biz), bkashNumber: biz.bkashNumber, nagadNumber: biz.nagadNumber }
+        ? { id: biz.id, name: biz.name, location: biz.location, imageUrl: coverOf(biz), images: imagesOf(biz), bkashNumber: biz.bkashNumber, nagadNumber: biz.nagadNumber,
+            phone: biz.phone ?? null,
+            email: biz.contactEmail ?? (biz.ownerId
+              ? (await this.users.findByPk(biz.ownerId))?.email ?? null : null) }
         : null,
       previousPrice: history.find((h) => h.oldRetailPrice != null
         && Number(h.oldRetailPrice) !== Number(p.retailPrice))?.oldRetailPrice
@@ -172,7 +201,7 @@ export class CatalogService {
     const catByKey = await this.categoryMap(rows.map((r) => r.category));
     const prevById = await this.previousPrices(rows.map((r) => r.id));
     return rows.map((p) => ({
-      id: p.id, name: p.name, price: Number(p.retailPrice),
+      id: p.id, name: p.name, price: offerOf(p).effectivePrice, ...offerOf(p),
       imageUrl: p.images?.[0] ?? undefined, images: p.images ?? [],
       businessName: p.businessId ? bizById.get(p.businessId)?.name : undefined,
       categoryName: catByKey.get(p.category)?.nameBn ?? p.category,
@@ -180,6 +209,10 @@ export class CatalogService {
       stockQuantity: p.stockQuantity, videoUrl: p.videoUrl ?? null,
       wholesalePrice: Number(p.wholesalePrice),
       location: p.businessId ? bizById.get(p.businessId)?.location : undefined,
+      latitude: p.businessId && bizById.get(p.businessId)?.latitude != null
+        ? Number(bizById.get(p.businessId)!.latitude) : null,
+      longitude: p.businessId && bizById.get(p.businessId)?.longitude != null
+        ? Number(bizById.get(p.businessId)!.longitude) : null,
       previousPrice: prevById.get(p.id) ?? null,
     }));
   }
@@ -200,6 +233,8 @@ export class CatalogService {
       area: b.location, location: b.location,
       categoryName: catByKey.get(b.category)?.nameBn ?? b.category,
       category: b.category, videoUrl: b.videoUrl ?? null,
+      latitude: b.latitude != null ? Number(b.latitude) : null,
+      longitude: b.longitude != null ? Number(b.longitude) : null,
     })), count, q);
   }
 
@@ -215,8 +250,11 @@ export class CatalogService {
       this.products.count({ where: { businessId: b.id, status: "active" } }),
     ]);
     const catByKey = await this.categoryMap([b.category]);
+    const owner = b.ownerId ? await this.users.findByPk(b.ownerId) : null;
     return {
       id: b.id, name: b.name, category: b.category,
+      phone: b.phone ?? null, email: b.contactEmail ?? owner?.email ?? null,
+      ownerName: b.ownerName,
       categoryName: catByKey.get(b.category)?.nameBn ?? b.category,
       location: b.location,
       imageUrl: coverOf(b), images: imagesOf(b), videoUrl: b.videoUrl,
@@ -224,6 +262,7 @@ export class CatalogService {
         ? { id: market.id, name: market.name, location: market.location }
         : null,
       productCount: productTotal,
+      followerCount: await this.businessFollows.count({ where: { businessId: b.id } }),
       products: await this.publicProductCards(productRows),
     };
   }
@@ -372,9 +411,13 @@ export class CatalogService {
       description: dto.description?.trim() ?? "",
       retailPrice: dto.retailPrice, wholesalePrice: dto.wholesalePrice ?? 0,
       stockQuantity: dto.stockQuantity ?? 0,
+      offerPrice: dto.offerPrice ?? (dto.offerPercent
+        ? Math.round(dto.retailPrice * (1 - dto.offerPercent / 100) * 100) / 100 : null),
+      offerStartsAt: dto.offerStartsAt ? new Date(dto.offerStartsAt) : null,
+      offerEndsAt: dto.offerEndsAt ? new Date(dto.offerEndsAt) : null,
       images: args.images.map((f) => uploadedFileUrl(this.config, f)),
       videoUrl: uploadedFileUrl(this.config, args.video) ?? dto.videoUrl?.trim() ?? null,
-      status: "active",
+      status: args.creatorRole === Role.ADMIN ? "active" : "pending",
     } as never);
     for (const v of variants) {
       await this.variants.create({
@@ -386,7 +429,37 @@ export class CatalogService {
     await this.recordPriceChange(product, null, null, args.actor);
     await this.access.audit(args.actor, "product.create", "product", product.id, null,
       { name: product.name, businessId: args.businessId });
+    if (product.status === "pending")
+      await this.access.notifyAdmins("product_pending_publish",
+        "নতুন পণ্য প্রকাশের অপেক্ষায়",
+        `“${product.name}” publish করার অপেক্ষায় আছে।`,
+        `/dashboard/products/${product.id}`, { productId: product.id });
+    if (args.businessId && product.status === "active") {
+      const followers = await this.businessFollows.findAll({
+        where: { businessId: args.businessId },
+      }).catch(() => []);
+      const business = await this.businesses.findByPk(args.businessId);
+      for (const follower of followers)
+        await this.access.notify(follower.userId, "followed_business_product",
+          "ফলো করা ব্যবসায় নতুন পণ্য",
+          `“${business?.name ?? ""}” নতুন পণ্য যোগ করেছে: ${product.name}`,
+          `/products/${product.id}`, { productId: product.id, businessId: args.businessId });
+    }
     return { id: product.id, name: product.name };
+  }
+
+  async notifyFollowersNewProduct(product: Product) {
+    if (!product.businessId) return 0;
+    const followers = await this.businessFollows.findAll({
+      where: { businessId: product.businessId },
+    }).catch(() => []);
+    const business = await this.businesses.findByPk(product.businessId);
+    for (const follower of followers)
+      await this.access.notify(follower.userId, "followed_business_product",
+        "ফলো করা ব্যবসায় নতুন পণ্য",
+        `“${business?.name ?? ""}” নতুন পণ্য যোগ করেছে: ${product.name}`,
+        `/products/${product.id}`, { productId: product.id, businessId: product.businessId });
+    return followers.length;
   }
 
   /** Append-only price history; previous price shown only from here. */
@@ -423,6 +496,8 @@ export class CatalogService {
     const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
     const product = await this.products.findOne({ where: { id, ownerId } });
     if (!product) throw new NotFoundException("পণ্য পাওয়া যায়নি");
+    if (product.status === "active" && user.role !== Role.ADMIN)
+      throw new ForbiddenException("প্রকাশিত পণ্য শুধু admin বদলাতে পারবে");
     const oldRetail = Number(product.retailPrice);
     const oldWholesale = Number(product.wholesalePrice);
     const patch: Record<string, unknown> = {};
@@ -436,6 +511,74 @@ export class CatalogService {
       { retailPrice: oldRetail }, { retailPrice: Number(product.retailPrice) });
     return { id: product.id, retailPrice: Number(product.retailPrice),
       wholesalePrice: Number(product.wholesalePrice), previousPrice: oldRetail };
+  }
+
+  /** Owner update before publish only (user rule, 2026-12-16);
+   *  published = admin only, server-side. Stock/order unaffected. */
+  async updateOwnProduct(
+    user: AuthenticatedUser, id: string,
+    dto: { name?: string; category?: string; description?: string;
+      retailPrice?: number; videoUrl?: string; variants?: string;
+      offerPrice?: number | null; offerPercent?: number;
+      offerStartsAt?: string | null; offerEndsAt?: string | null },
+    files: ProductFiles = {},
+  ) {
+    const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
+    const product = await this.products.findOne({
+      where: user.role === Role.ADMIN ? { id } : { id, ownerId },
+    });
+    if (!product) throw new NotFoundException("পণ্য পাওয়া যায়নি");
+    if (product.status === "active" && user.role !== Role.ADMIN)
+      throw new ForbiddenException("প্রকাশিত পণ্য শুধু admin বদলাতে পারবে");
+    const oldRetail = Number(product.retailPrice);
+    const patch: Record<string, unknown> = {};
+    if (dto.name?.trim()) patch.name = dto.name.trim();
+    if (dto.category) patch.category = dto.category;
+    if (dto.description !== undefined) patch.description = dto.description;
+    if (dto.retailPrice !== undefined) {
+      patch.retailPrice = dto.retailPrice;
+      patch.wholesalePrice = dto.retailPrice;
+    }
+    if (files.images?.length)
+      patch.images = files.images.map((f) => uploadedFileUrl(this.config, f));
+    const video = uploadedFileUrl(this.config, files.video?.[0]);
+    if (video || dto.videoUrl !== undefined)
+      patch.videoUrl = video ?? (dto.videoUrl?.trim() || null);
+    if (dto.offerPrice !== undefined || dto.offerPercent !== undefined) {
+      const base = dto.retailPrice ?? Number(product.retailPrice);
+      patch.offerPrice = dto.offerPrice ?? (dto.offerPercent
+        ? Math.round(base * (1 - dto.offerPercent / 100) * 100) / 100 : null);
+    }
+    if (dto.offerStartsAt !== undefined)
+      patch.offerStartsAt = dto.offerStartsAt ? new Date(dto.offerStartsAt) : null;
+    if (dto.offerEndsAt !== undefined)
+      patch.offerEndsAt = dto.offerEndsAt ? new Date(dto.offerEndsAt) : null;
+    await product.update(patch as never);
+    if (dto.variants !== undefined) {
+      await this.variants.destroy({ where: { productId: product.id } });
+      for (const v of this.parseVariants(dto.variants))
+        await this.variants.create({
+          productId: product.id, size: v.size ?? null,
+          colour: v.colour ?? null, stockQuantity: v.stockQuantity ?? null,
+          imageUrl: v.imageIndex != null ? product.images?.[v.imageIndex] ?? null : null,
+        } as never);
+    }
+    if (Number(product.retailPrice) !== oldRetail)
+      await this.recordPriceChange(product, oldRetail, oldRetail, user);
+    await this.access.audit(user, "product.update", "product", product.id, null,
+      { name: product.name, status: product.status });
+    return this.myProductDetails(user, product.id);
+  }
+
+  async requestProductChange(user: AuthenticatedUser, id: string, note?: string) {
+    const ownerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
+    const product = await this.products.findOne({ where: { id, ownerId } });
+    if (!product) throw new NotFoundException("পণ্য পাওয়া যায়নি");
+    await this.access.notifyAdmins("product_change_request",
+      "প্রকাশিত পণ্য বদলের অনুরোধ",
+      `“${product.name}” বদলের অনুরোধ এসেছে।${note ? " " + note.slice(0, 200) : ""}`,
+      `/dashboard/products/${product.id}`, { productId: product.id });
+    return { requested: true };
   }
 
   /**
@@ -719,6 +862,8 @@ export class CatalogService {
     const patch: Record<string, unknown> = {
       name: dto.businessName.trim(), category: dto.businessCategory,
       ownerName: dto.ownerName.trim(), phone, location: dto.businessLocation.trim(),
+      contactEmail: dto.businessEmail?.trim().toLowerCase() || null,
+      latitude: dto.latitude ?? null, longitude: dto.longitude ?? null,
       status: "pending", decidedBy: null, decidedAt: null,
     };
     const resubmitImages = collectImageFiles(files, "businessImages", "businessImage");
@@ -757,6 +902,8 @@ export class CatalogService {
       ownerId: args.ownerId,
       name: dto.businessName.trim(), category: dto.businessCategory,
       ownerName: dto.ownerName.trim(), phone,
+      contactEmail: dto.businessEmail?.trim().toLowerCase() || null,
+      latitude: dto.latitude ?? null, longitude: dto.longitude ?? null,
       location: dto.businessLocation.trim(),
       imageUrl: businessImageUrls[0], images: businessImageUrls,
       videoUrl: uploadedFileUrl(this.config, files.businessVideo?.[0]),
