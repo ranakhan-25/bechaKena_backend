@@ -28,7 +28,7 @@ export const catalogUploadOptions = {
       cb(null, `${Date.now()}-${randomUUID()}${extname(file.originalname).toLowerCase()}`);
     },
   }),
-  limits: { fileSize: 50 * 1024 * 1024, files: 8 },
+  limits: { fileSize: 50 * 1024 * 1024, files: 16 },
   fileFilter: (_req: unknown, file: Express.Multer.File, cb: (e: Error | null, ok: boolean) => void) => {
     const isVideo = VIDEO_FIELDS.has(file.fieldname);
     const allowed = isVideo ? VIDEO_TYPES : IMAGE_TYPES;
@@ -42,6 +42,40 @@ export function assertImageSizes(files: (Express.Multer.File[] | undefined)[]): 
   for (const list of files)
     for (const f of list ?? [])
       if (f.size > 5 * 1024 * 1024) throw new BadRequestException("ছবি সর্বোচ্চ 5MB হতে পারবে");
+}
+
+/** Max images per পণ্য/ব্যবসা/market (user rule, 2026-12-16). */
+export const MAX_IMAGES = 10;
+
+/**
+ * Collect image files from the plural field (businessImages /
+ * images, repeated parts) plus the legacy single field
+ * (businessImage / image) so old clients keep working. First
+ * file = cover image.
+ */
+export function collectImageFiles(
+  files: object | undefined,
+  pluralField: string,
+  singularField: string,
+): Express.Multer.File[] {
+  const record = (files ?? {}) as Record<string, Express.Multer.File[] | undefined>;
+  return [...(record[pluralField] ?? []), ...(record[singularField] ?? [])];
+}
+
+/** Count + size validation, bn/en message (frontend shows its own too). */
+export function assertImages(files: Express.Multer.File[], requiredMessage?: string): void {
+  if (requiredMessage && files.length < 1) throw new BadRequestException(requiredMessage);
+  if (files.length > MAX_IMAGES)
+    throw new BadRequestException(
+      `সর্বোচ্চ ${MAX_IMAGES}টি ছবি দেওয়া যাবে / At most ${MAX_IMAGES} images allowed`,
+    );
+  assertImageSizes([files]);
+}
+
+export function uploadedFileUrls(
+  config: ConfigService<Env, true>, files: Express.Multer.File[],
+): string[] {
+  return files.map((f) => uploadedFileUrl(config, f) as string);
 }
 
 export function uploadedFileUrl(

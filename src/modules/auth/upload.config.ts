@@ -19,7 +19,7 @@ export const registerUploadOptions = {
       cb(null, `${Date.now()}-${randomUUID()}${extname(file.originalname).toLowerCase()}`);
     },
   }),
-  limits: { fileSize: 50 * 1024 * 1024, files: 3 },
+  limits: { fileSize: 50 * 1024 * 1024, files: 13 },
   fileFilter: (_req: unknown, file: Express.Multer.File, cb: (e: Error | null, ok: boolean) => void) => {
     const isVideo = file.fieldname === "businessVideo";
     const allowed = isVideo ? VIDEO_TYPES : IMAGE_TYPES;
@@ -30,8 +30,8 @@ export const registerUploadOptions = {
 };
 
 /** Per-field size check (multer limit is the video max). */
-export function assertFileSizes(files: { image?: Express.Multer.File[]; businessImage?: Express.Multer.File[]; businessVideo?: Express.Multer.File[] }): void {
-  for (const f of [...(files.image ?? []), ...(files.businessImage ?? [])])
+export function assertFileSizes(files: { image?: Express.Multer.File[]; businessImages?: Express.Multer.File[]; businessImage?: Express.Multer.File[]; businessVideo?: Express.Multer.File[] }): void {
+  for (const f of [...(files.image ?? []), ...(files.businessImages ?? []), ...(files.businessImage ?? [])])
     if (f.size > 5 * 1024 * 1024) throw new BadRequestException("ছবি সর্বোচ্চ 5MB হতে পারবে");
   for (const f of files.businessVideo ?? [])
     if (f.size > 50 * 1024 * 1024) throw new BadRequestException("ভিডিও সর্বোচ্চ 50MB হতে পারবে");

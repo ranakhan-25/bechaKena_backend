@@ -1,5 +1,5 @@
 import type { StaffPermission } from "../constants/roles";
-export interface BusinessInfo { id?: string; status?: string; name: string; category: string; ownerName: string; phone: string; location: string; imageUrl?: string | null; videoUrl?: string | null; videoName?: string | null; }
+export interface BusinessInfo { id?: string; status?: string; name: string; category: string; ownerName: string; phone: string; location: string; imageUrl?: string | null; images?: string[]; videoUrl?: string | null; videoName?: string | null; }
 export interface SessionUser {
   id: string; name: string; phone: string; email?: string; role: string;
   imageUrl?: string | null; shopId?: string; business?: BusinessInfo;

@@ -17,7 +17,13 @@ export class Business extends Model {
   @Column({ type: DataType.STRING, allowNull: false }) declare ownerName: string;
   @Column({ type: DataType.STRING, allowNull: false }) declare phone: string;
   @Column({ type: DataType.STRING, allowNull: false }) declare location: string;
+  /** Cover image (= images[0]); kept for backward compatibility. */
   @Column({ type: DataType.STRING, allowNull: true }) declare imageUrl: string | null;
+  /** All business images (1–10), first = cover (user rule, 2026-12-16). */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: [] }) declare images: string[];
+  /** Manual payment numbers shown at checkout (bKash/Nagad only). */
+  @Column({ type: DataType.STRING, allowNull: true }) declare bkashNumber: string | null;
+  @Column({ type: DataType.STRING, allowNull: true }) declare nagadNumber: string | null;
   @Column({ type: DataType.STRING, allowNull: true }) declare videoUrl: string | null;
   @Column({ type: DataType.STRING, allowNull: true }) declare videoName: string | null;
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: "approved" }) declare status: BusinessStatus;

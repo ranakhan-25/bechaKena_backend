@@ -15,6 +15,12 @@ export const updatedIso = (m: { get(k: string): unknown }): string | null =>
 export const isDeleted = (m: { get(k: string): unknown }): boolean =>
   Boolean(m.get("deletedAt"));
 
+/** Gallery with legacy fallback: old rows only have image_url. */
+export const imagesOf = (row: { images?: string[] | null; imageUrl?: string | null }): string[] =>
+  row.images?.length ? row.images : row.imageUrl ? [row.imageUrl] : [];
+export const coverOf = (row: { images?: string[] | null; imageUrl?: string | null }): string | null =>
+  imagesOf(row)[0] ?? null;
+
 export function shapeCategory(c: Category, counts?: { productCount: number; businessCount: number }) {
   return {
     key: c.key, nameBn: c.nameBn, nameEn: c.nameEn,
@@ -72,7 +78,7 @@ export function shapeManagedBusiness(b: Business, extra: ManagedExtra = {}) {
   return {
     id: b.id, name: b.name,
     status: isDeleted(b) ? "deleted" : b.status,
-    image: b.imageUrl ?? null, videoUrl: b.videoUrl ?? null,
+    image: coverOf(b), images: imagesOf(b), videoUrl: b.videoUrl ?? null,
     ownerName: b.ownerName, businessName: b.name, location: b.location,
     retailPrice: null, category: b.category, description: null,
     ownerEmail: extra.ownerEmail ?? null, ownerPhone: b.phone,
@@ -89,7 +95,7 @@ export function shapeManagedMarket(m: Market, extra: ManagedExtra = {}) {
     id: m.id, name: m.name,
     status: isDeleted(m) ? "deleted" : m.status,
     requestStatus: m.status, source: m.source,
-    image: m.imageUrl ?? null,
+    image: coverOf(m), images: imagesOf(m),
     ownerName: extra.ownerName ?? null, businessName: extra.businessName ?? null,
     location: m.location, retailPrice: null, category: null,
     description: m.description,
@@ -113,7 +119,7 @@ export function shapeMarketRequest(
     businessName: extra.businessName,
     name: m.name, location: m.location, description: m.description,
     contactPhone: m.contactPhone ?? "",
-    imageUrl: m.imageUrl ?? null,
+    imageUrl: coverOf(m), images: imagesOf(m),
     status: m.status === "suspended" ? "approved" : m.status,
     requestedAt: iso(m.requestedAt) ?? createdIso(m),
     decidedAt: iso(m.decidedAt),

@@ -25,6 +25,11 @@ export class CreateProductDto {
   @IsOptional() @IsString() businessId?: string;
 }
 
+export class UpdateProductPriceDto {
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) retailPrice?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) wholesalePrice?: number;
+}
+
 export class CreateBusinessDto {
   @IsString() @MinLength(2) @MaxLength(200) businessName!: string;
   @IsString() @MinLength(1) businessCategory!: string;

@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Param, Post, Query, UploadedFiles, UseInterceptors,
+  Body, Controller, Get, Param, Patch, Post, Query, UploadedFiles, UseInterceptors,
 } from "@nestjs/common";
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import { InjectModel } from "@nestjs/sequelize";
@@ -15,7 +15,7 @@ import { catalogUploadOptions } from "../../common/utils/upload";
 import { SubscriptionPlan } from "../../database/models/subscription-plan.model";
 import { CatalogService, type BusinessFiles, type MarketFiles, type ProductFiles } from "./catalog.service";
 import {
-  ContactDto, CreateBusinessDto, CreateMarketDto, CreateProductDto, PublicListQueryDto,
+  ContactDto, CreateBusinessDto, CreateMarketDto, CreateProductDto, PublicListQueryDto, UpdateProductPriceDto,
 } from "./dto/catalog.dto";
 
 @ApiTags("products")
@@ -37,8 +37,16 @@ export class ProductsController {
 
   @Post() @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("product.create")
   @ApiConsumes("multipart/form-data")
-  @ApiOperation({ summary: "ব্যবসায়ী adds a product to his own business (1–5 images, variants)" })
-  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 5 }], catalogUploadOptions))
+  @ApiOperation({ summary: "ব্যবসায়ী adds a product to his own business (1–10 images, variants)" })
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }], catalogUploadOptions))
+  @Patch(":id/price") @ApiCookieAuth() @Roles(Role.SHOPKEEPER, Role.EMPLOYEE)
+  @ApiOperation({ summary: "Owner/employee updates own product price (history recorded)" })
+  updatePrice(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") id: string,
+    @Body() dto: UpdateProductPriceDto,
+  ) { return this.catalog.updateProductPrice(user, id, dto); }
+
   create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateProductDto,
@@ -67,7 +75,7 @@ export class BusinessesController {
   @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "ব্যবসায়ী creates a business (ব্যবসার তথ্য, photo required, video optional)" })
   @UseInterceptors(FileFieldsInterceptor([
-    { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
+    { name: "businessImages", maxCount: 10 }, { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
   ], catalogUploadOptions))
   create(
     @CurrentUser() user: AuthenticatedUser,
@@ -79,7 +87,7 @@ export class BusinessesController {
   @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "Owner fixes a rejected/pending business and resubmits for approval" })
   @UseInterceptors(FileFieldsInterceptor([
-    { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
+    { name: "businessImages", maxCount: 10 }, { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
   ], catalogUploadOptions))
   resubmit(
     @CurrentUser() user: AuthenticatedUser,
@@ -101,7 +109,7 @@ export class MarketsController {
   @Post("requests") @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("market.request")
   @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "ব্যবসায়ী sends a market creation REQUEST (pending until admin approves)" })
-  @UseInterceptors(FileFieldsInterceptor([{ name: "image", maxCount: 1 }], catalogUploadOptions))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "image", maxCount: 1 }], catalogUploadOptions))
   request(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateMarketDto,

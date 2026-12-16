@@ -83,8 +83,8 @@ export class AdminController {
   @Post("users") @RequirePermission("user.create") @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "Create user under any role (incl. dynamic); ব্যবসায়ী/কর্মচারী fields included" })
   @UseInterceptors(FileFieldsInterceptor([
-    { name: "image", maxCount: 1 },
-    { name: "businessImage", maxCount: 1 },
+    { name: "images", maxCount: 10 }, { name: "image", maxCount: 1 },
+    { name: "businessImages", maxCount: 10 }, { name: "businessImage", maxCount: 1 },
     { name: "businessVideo", maxCount: 1 },
   ], catalogUploadOptions))
   createUser(
@@ -248,7 +248,7 @@ export class AdminController {
   listCategories() { return this.accessAdmin.listCategories(); }
 
   @Post("categories") @RequirePermission("category.create") @ApiConsumes("multipart/form-data")
-  @UseInterceptors(FileFieldsInterceptor([{ name: "image", maxCount: 1 }], catalogUploadOptions))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "image", maxCount: 1 }], catalogUploadOptions))
   createCategory(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: AdminCategoryDto,
@@ -256,7 +256,7 @@ export class AdminController {
   ) { return this.accessAdmin.createCategory(admin, dto, files?.image?.[0]); }
 
   @Patch("categories/:key") @RequirePermission("category.update") @ApiConsumes("multipart/form-data")
-  @UseInterceptors(FileFieldsInterceptor([{ name: "image", maxCount: 1 }], catalogUploadOptions))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "image", maxCount: 1 }], catalogUploadOptions))
   updateCategory(
     @CurrentUser() admin: AuthenticatedUser,
     @Param("key") key: string, @Body() dto: AdminCategoryDto,
@@ -278,7 +278,7 @@ export class AdminController {
   listProducts() { return this.managed.list("products"); }
 
   @Post("products") @RequirePermission("product.create") @ApiConsumes("multipart/form-data")
-  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 5 }], catalogUploadOptions))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }], catalogUploadOptions))
   createProduct(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: CreateProductDto, @UploadedFiles() files: ProductFiles,
@@ -312,7 +312,7 @@ export class AdminController {
 
   @Post("businesses") @RequirePermission("business.create") @ApiConsumes("multipart/form-data")
   @UseInterceptors(FileFieldsInterceptor([
-    { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
+    { name: "businessImages", maxCount: 10 }, { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
   ], catalogUploadOptions))
   createBusiness(
     @CurrentUser() admin: AuthenticatedUser,
@@ -355,7 +355,7 @@ export class AdminController {
 
   @Post("markets") @RequirePermission("market.create") @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "Admin creates a market directly (approved immediately)" })
-  @UseInterceptors(FileFieldsInterceptor([{ name: "image", maxCount: 1 }], catalogUploadOptions))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "image", maxCount: 1 }], catalogUploadOptions))
   createMarket(
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: CreateMarketDto, @UploadedFiles() files: MarketFiles,

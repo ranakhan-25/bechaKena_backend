@@ -7,6 +7,8 @@ import { Sequelize } from "sequelize-typescript";
 import { Role } from "../../common/constants/roles";
 import type { SessionUser } from "../../common/types/session-user";
 import { isEmail, normaliseEmail, normalisePhone } from "../../common/utils/phone";
+import { coverOf, imagesOf } from "../../common/utils/shape";
+import { assertImages, collectImageFiles } from "../../common/utils/upload";
 import type { Env } from "../../config/env.schema";
 import { Business } from "../../database/models/business.model";
 import { EmployeeJoinRequest, JoinStatus } from "../../database/models/employee-join-request.model";
@@ -19,7 +21,7 @@ import { OtpService } from "./otp.service";
 import { TokenService } from "./token.service";
 import { AccessService } from "../access/access.service";
 
-export interface UploadedFiles { image?: Express.Multer.File[]; businessImage?: Express.Multer.File[]; businessVideo?: Express.Multer.File[] }
+export interface UploadedFiles { image?: Express.Multer.File[]; businessImages?: Express.Multer.File[]; businessImage?: Express.Multer.File[]; businessVideo?: Express.Multer.File[] }
 
 @Injectable()
 export class AuthService {
@@ -54,7 +56,7 @@ export class AuthService {
         : null) ?? await this.businesses.findOne({ where: { ownerId: user.id }, order: [["createdAt", "ASC"]] });
       if (b) {
         out.shopId = b.id;
-        out.business = { id: b.id, status: b.status, name: b.name, category: b.category, ownerName: b.ownerName, phone: b.phone, location: b.location, imageUrl: b.imageUrl, videoUrl: b.videoUrl, videoName: b.videoName };
+        out.business = { id: b.id, status: b.status, name: b.name, category: b.category, ownerName: b.ownerName, phone: b.phone, location: b.location, imageUrl: coverOf(b), images: imagesOf(b), videoUrl: b.videoUrl, videoName: b.videoName };
         // Profile photo is optional at registration, business photo is
         // required — without a profile photo the navbar avatar falls
         // back to the business photo instead of the name initial.
@@ -162,13 +164,15 @@ export class AuthService {
     const businessPhone = normalisePhone(dto.businessPhone);
     if (!dto.businessName || !dto.businessCategory || !dto.ownerName || !businessPhone || !dto.businessLocation)
       throw new BadRequestException("ব্যবসার সব তথ্য দিন (নাম, ক্যাটাগরি, মালিকের নাম, ফোন, লোকেশন)");
-    if (!files.businessImage?.[0]) throw new BadRequestException("ব্যবসার ছবি দেওয়া বাধ্যতামূলক");
+    const businessImageFiles = collectImageFiles(files, "businessImages", "businessImage");
+    assertImages(businessImageFiles, "ব্যবসার অন্তত একটি ছবি দেওয়া বাধ্যতামূলক / At least one business photo is required");
+    const businessImageUrls = businessImageFiles.map((f) => this.fileUrl(f) as string);
     const user = await this.sequelize.transaction(async (t) => {
       const u = await this.users.create({ name: dto.name.trim(), email: base.email, phone: base.phone, passwordHash: base.passwordHash, role: Role.SHOPKEEPER, imageUrl: base.imageUrl, status: UserStatus.ACTIVE } as never, { transaction: t });
       const b = await this.businesses.create({
         ownerId: u.id, name: dto.businessName!.trim(), category: dto.businessCategory!, ownerName: dto.ownerName!.trim(),
         phone: businessPhone, location: dto.businessLocation!.trim(),
-        imageUrl: this.fileUrl(files.businessImage?.[0]), videoUrl: this.fileUrl(files.businessVideo?.[0]),
+        imageUrl: businessImageUrls[0], images: businessImageUrls, videoUrl: this.fileUrl(files.businessVideo?.[0]),
         videoName: files.businessVideo?.[0]?.originalname ?? null,
         // Approval first (2026-12-14): pending until admin approves.
         status: "pending", creatorId: u.id, creatorRole: Role.SHOPKEEPER,

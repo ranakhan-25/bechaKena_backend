@@ -14,7 +14,10 @@ export class Market extends Model {
   @Column({ type: DataType.STRING, allowNull: false }) declare location: string;
   @Column({ type: DataType.TEXT, allowNull: false, defaultValue: "" }) declare description: string;
   @Column({ type: DataType.STRING, allowNull: true }) declare contactPhone: string | null;
+  /** Cover image (= images[0]); kept for backward compatibility. */
   @Column({ type: DataType.STRING, allowNull: true }) declare imageUrl: string | null;
+  /** All market images (1–10), first = cover (user rule, 2026-12-16). */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: [] }) declare images: string[];
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: "pending" }) declare status: MarketStatus;
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: "request" }) declare source: "request" | "admin";
   @Column({ type: DataType.UUID, allowNull: true }) declare creatorId: string | null;

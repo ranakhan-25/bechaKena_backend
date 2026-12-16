@@ -11,7 +11,7 @@ import { Role } from "../../common/constants/roles";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { normaliseEmail, normalisePhone } from "../../common/utils/phone";
 import { isDeleted, shapeAdminUser } from "../../common/utils/shape";
-import { assertImageSizes, uploadedFileUrl } from "../../common/utils/upload";
+import { assertImageSizes, assertImages, collectImageFiles, uploadedFileUrl } from "../../common/utils/upload";
 import type { Env } from "../../config/env.schema";
 import { Business } from "../../database/models/business.model";
 import { EmployeeJoinRequest, JoinStatus } from "../../database/models/employee-join-request.model";
@@ -25,6 +25,7 @@ import type {
 
 export interface AdminUserFiles {
   image?: Express.Multer.File[];
+  businessImages?: Express.Multer.File[];
   businessImage?: Express.Multer.File[];
   businessVideo?: Express.Multer.File[];
 }
@@ -125,7 +126,8 @@ export class AdminUsersService {
     const permissions = parseTicks(dto.permissions);
     const menus = parseTicks(dto.menus);
     await this.access.assertValidTicks(permissions, menus);
-    assertImageSizes([files.image, files.businessImage]);
+    assertImageSizes([files.image]);
+    assertImages(collectImageFiles(files, "businessImages", "businessImage"));
     const passwordHash = await bcrypt.hash(dto.password, 12);
     const imageUrl = uploadedFileUrl(this.config, files.image?.[0]);
 
@@ -153,7 +155,7 @@ export class AdminUsersService {
       const businessPhone = normalisePhone(dto.businessPhone);
       if (!dto.businessName || !dto.businessCategory || !dto.ownerName || !businessPhone || !dto.businessLocation)
         throw new BadRequestException("ব্যবসার সব তথ্য দিন (নাম, ক্যাটাগরি, মালিকের নাম, ফোন, লোকেশন)");
-      if (!files.businessImage?.[0]) throw new BadRequestException("ব্যবসার ছবি দেওয়া বাধ্যতামূলক");
+      if (!collectImageFiles(files, "businessImages", "businessImage").length) throw new BadRequestException("ব্যবসার অন্তত একটি ছবি দেওয়া বাধ্যতামূলক / At least one business photo is required");
     }
 
     const user = await this.sequelize.transaction(async (t) => {

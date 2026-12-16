@@ -30,7 +30,7 @@ export class AuthController {
   @Post("register") @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "Register (customer/business/employee/admin); sets httpOnly cookies, employee gets OTP-pending" })
   @UseInterceptors(FileFieldsInterceptor([
-    { name: "image", maxCount: 1 }, { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
+    { name: "image", maxCount: 1 }, { name: "businessImages", maxCount: 10 }, { name: "businessImage", maxCount: 1 }, { name: "businessVideo", maxCount: 1 },
   ], registerUploadOptions))
   async register(@Body() dto: RegisterDto, @UploadedFiles() files: RegisterFiles, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     try {

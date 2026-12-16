@@ -18,6 +18,7 @@ import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { OrdersModule } from './modules/orders/orders.module';
 import { SiteSettingsModule } from './modules/site-settings/site-settings.module';
 
 /**
@@ -43,6 +44,7 @@ import { SiteSettingsModule } from './modules/site-settings/site-settings.module
     AdminModule,
     EmployeesModule,
     NotificationsModule,
+    OrdersModule,
     SiteSettingsModule,
     HealthModule,
   ],

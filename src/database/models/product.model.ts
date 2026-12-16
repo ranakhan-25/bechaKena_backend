@@ -14,7 +14,7 @@ export class Product extends Model {
   @Column({ type: DataType.DECIMAL(14, 2), allowNull: false }) declare retailPrice: string;
   @Column({ type: DataType.DECIMAL(14, 2), allowNull: false, defaultValue: 0 }) declare wholesalePrice: string;
   @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 }) declare stockQuantity: number;
-  /** Stored image URLs (1–5), in upload order. */
+  /** Stored image URLs (1–10), in upload order; first = cover. */
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: [] }) declare images: string[];
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: "active" }) declare status: ProductStatus;
   @Column({ type: DataType.UUID, allowNull: true }) declare decidedBy: string | null;

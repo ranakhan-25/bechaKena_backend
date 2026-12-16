@@ -10,7 +10,7 @@ import { normalisePhone } from "../../common/utils/phone";
 import {
   isDeleted, shapeManagedBusiness, shapeManagedMarket, shapeManagedProduct,
 } from "../../common/utils/shape";
-import { assertImageSizes, uploadedFileUrl } from "../../common/utils/upload";
+import { assertImages, collectImageFiles, MAX_IMAGES, uploadedFileUrls } from "../../common/utils/upload";
 import type { Env } from "../../config/env.schema";
 import { Business } from "../../database/models/business.model";
 import { Market } from "../../database/models/market.model";
@@ -102,9 +102,7 @@ export class AdminManagedService {
   // ---------- creates ----------
   async createProduct(admin: AuthenticatedUser, dto: CreateProductDto, files: ProductFiles) {
     const images = files.images ?? [];
-    if (images.length < 1 || images.length > 5)
-      throw new BadRequestException("পণ্যের ১ থেকে ৫টি ছবি দিন");
-    assertImageSizes([images]);
+    assertImages(images, `পণ্যের ১ থেকে ${MAX_IMAGES}টি ছবি দিন / Add 1–${MAX_IMAGES} product photos`);
     let business: Business | null = null;
     if (dto.businessId) {
       business = await this.businesses.findByPk(dto.businessId);
@@ -144,15 +142,16 @@ export class AdminManagedService {
   }
 
   async createMarket(admin: AuthenticatedUser, dto: CreateMarketDto, files: MarketFiles) {
-    if (!files.image?.[0]) throw new BadRequestException("মার্কেটের ছবি দিন");
-    assertImageSizes([files.image]);
+    const marketImages = collectImageFiles(files, "images", "image");
+    assertImages(marketImages, "মার্কেটের অন্তত একটি ছবি দিন / Add at least one market photo");
+    const marketImageUrls = uploadedFileUrls(this.config, marketImages);
     const phone = dto.contactPhone ? normalisePhone(dto.contactPhone) : null;
     if (dto.contactPhone && !phone)
       throw new BadRequestException("সঠিক যোগাযোগের ফোন নম্বর দিন (01XXXXXXXXX)");
     const market = await this.markets.create({
       name: dto.name.trim(), location: dto.location.trim(),
       description: dto.description?.trim() ?? "", contactPhone: phone,
-      imageUrl: uploadedFileUrl(this.config, files.image[0]),
+      imageUrl: marketImageUrls[0], images: marketImageUrls,
       status: "approved", source: "admin",
       creatorId: admin.id, creatorRole: Role.ADMIN,
       requestedAt: new Date(), decidedBy: admin.id, decidedAt: new Date(),
@@ -267,7 +266,13 @@ export class AdminManagedService {
       patch.decidedBy = admin.id;
       patch.decidedAt = new Date();
     }
+    const oldRetail = kind === "products" ? Number((row as Product).retailPrice) : null;
+    const oldWholesale = kind === "products" ? Number((row as Product).wholesalePrice) : null;
     await row.update(patch as never);
+    if (kind === "products" && oldRetail != null
+      && (Number((row as Product).retailPrice) !== oldRetail
+        || Number((row as Product).wholesalePrice) !== oldWholesale))
+      await this.catalog.recordPriceChange(row as Product, oldRetail, oldWholesale, admin);
     await this.access.audit(admin, `${kind}.update`, kind, id, before,
       { name: row.name, status: row.status });
     // Owner notified on business approve/reject (2026-12-14),
