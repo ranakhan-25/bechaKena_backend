@@ -87,7 +87,7 @@ export class SslcommerzService {
       product_category: "General",
       product_profile: "general",
       cus_name: args.customerName.slice(0, 100) || "Customer",
-      cus_email: args.customerEmail || "customer@bechakena.local",
+      cus_email: args.customerEmail || "customer@bechakena.com",
       cus_add1: args.customerAddress.slice(0, 100) || "Bangladesh",
       cus_city: "Dhaka",
       cus_country: "Bangladesh",
@@ -98,11 +98,19 @@ export class SslcommerzService {
       ship_country: "Bangladesh",
       value_a: args.orderId,
     });
-    const response = await fetch(`${this.base}/gwprocess/v4/api.php`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${this.base}/gwprocess/v4/api.php`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch {
+      throw new Error(
+        "SSLCommerz গেটওয়ে থেকে সাড়া পাওয়া যাচ্ছে না — কিছুক্ষণ পর আবার চেষ্টা করুন বা manual bKash/Nagad ব্যবহার করুন",
+      );
+    }
     const data = (await response.json().catch(() => null)) as
       { status?: string; GatewayPageURL?: string; failedreason?: string } | null;
     if (!data?.GatewayPageURL)
@@ -127,7 +135,9 @@ export class SslcommerzService {
     });
     const response = await fetch(
       `${this.base}/validator/api/validationserverAPI.php?${params.toString()}`,
-    );
+      { signal: AbortSignal.timeout(20_000) },
+    ).catch(() => null);
+    if (!response) return null;
     const data = (await response.json().catch(() => null)) as Record<string, string> | null;
     if (!data?.status) return null;
     return {
