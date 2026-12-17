@@ -318,11 +318,28 @@ export class BakiService {
       .flatMap((b) => b.entries.map((e) => ({ ...e, businessName: b.businessName })))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const startOfYear = new Date(now.getFullYear(), 0, 1).getTime();
+    let todaySpent = 0;
+    let monthSpent = 0;
+    let yearSpent = 0;
+    for (const o of activeOrders) {
+      const ts = new Date(o.createdAt).getTime();
+      if (ts >= startOfYear) yearSpent += o.totalPrice;
+      if (ts >= startOfMonth) monthSpent += o.totalPrice;
+      if (ts >= startOfDay) todaySpent += o.totalPrice;
+    }
+
     return {
       balance: totalDueToShops - totalReceivableFromShops,
       summary: {
         totalOrders: activeOrders.length,
         totalSpent: activeOrders.reduce((s, o) => s + o.totalPrice, 0),
+        todaySpent,
+        monthSpent,
+        yearSpent,
         totalDueToShops,
         totalReceivableFromShops,
         totalBusinesses: businesses.length,
@@ -340,6 +357,36 @@ export class BakiService {
 
   async myAccountDetails(user: AuthenticatedUser, id: string) {
     const data = await this.buildMyAccountData(user);
+    if (id.startsWith("summary-")) {
+      const summaryKind = id.slice("summary-".length);
+      if (summaryKind === "spent" || summaryKind === "orders") {
+        return {
+          kind: "summary" as const,
+          summaryKind,
+          summary: data.summary,
+          businesses: data.businesses.filter((b) => b.totalSpent > 0 || b.orderCount > 0),
+          orders: data.orders,
+        };
+      }
+      if (summaryKind === "due") {
+        return {
+          kind: "summary" as const,
+          summaryKind,
+          summary: data.summary,
+          businesses: data.businesses.filter((b) => b.dueToShop > 0),
+          orders: [],
+        };
+      }
+      if (summaryKind === "receivable") {
+        return {
+          kind: "summary" as const,
+          summaryKind,
+          summary: data.summary,
+          businesses: data.businesses.filter((b) => b.receivableFromShop > 0),
+          orders: [],
+        };
+      }
+    }
     if (id.startsWith("order-")) {
       const orderId = id.slice("order-".length);
       const order = data.orders.find((o) => o.id === orderId);
