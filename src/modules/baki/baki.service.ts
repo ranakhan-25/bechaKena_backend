@@ -1,9 +1,13 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
+import { Op } from "sequelize";
 import { Role } from "../../common/constants/roles";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { BakiCustomer } from "../../database/models/baki-customer.model";
 import { BakiEntry } from "../../database/models/baki-entry.model";
+import { Business } from "../../database/models/business.model";
+import { Order } from "../../database/models/order.model";
+import { Product } from "../../database/models/product.model";
 import { AccessService } from "../access/access.service";
 import type { CreateBakiCustomerDto, CreateBakiEntryDto, UpdateBakiCustomerDto } from "./dto/baki.dto";
 
@@ -19,6 +23,9 @@ export class BakiService {
     private readonly access: AccessService,
     @InjectModel(BakiCustomer) private readonly customers: typeof BakiCustomer,
     @InjectModel(BakiEntry) private readonly entries: typeof BakiEntry,
+    @InjectModel(Order) private readonly orders: typeof Order,
+    @InjectModel(Business) private readonly businesses: typeof Business,
+    @InjectModel(Product) private readonly products: typeof Product,
   ) {}
 
   private scope(user: AuthenticatedUser) {
@@ -131,23 +138,225 @@ export class BakiService {
     return { id: entry.id, balanceAfter: before + delta };
   }
 
-  /** ক্রেতার নিজের হিসাব (phone-matched) + "ভুল আছে" flag. */
-  async myAccount(user: AuthenticatedUser) {
-    const customer = user.phone
-      ? await this.customers.findOne({ where: { phone: user.phone } })
-      : null;
-    if (!customer) return { balance: 0, entries: [] };
-    const entries = await this.entries.findAll({
-      where: { bakiCustomerId: customer.id }, order: [["createdAt", "DESC"]],
+  private async buildMyAccountData(user: AuthenticatedUser) {
+    const customerOr = [
+      { customerUserId: user.id },
+      ...(user.phone ? [{ phone: user.phone }] : []),
+    ];
+    const [bakiCustomers, buyerOrders] = await Promise.all([
+      this.customers.findAll({ where: { [Op.or]: customerOr }, order: [["createdAt", "DESC"]] }),
+      this.orders.findAll({ where: { customerId: user.id }, order: [["createdAt", "DESC"]] }),
+    ]);
+
+    const sellerIds = [...new Set([
+      ...bakiCustomers.map((c) => c.sellerId),
+      ...buyerOrders.map((o) => o.sellerId).filter((x): x is string => Boolean(x)),
+    ])];
+    const businessIds = [...new Set(
+      buyerOrders.map((o) => o.businessId).filter((x): x is string => Boolean(x)),
+    )];
+    const productIds = [...new Set(buyerOrders.map((o) => o.productId))];
+
+    const [bizRows, productRows, entryRows] = await Promise.all([
+      sellerIds.length || businessIds.length
+        ? this.businesses.findAll({
+            where: {
+              [Op.or]: [
+                ...(businessIds.length ? [{ id: { [Op.in]: businessIds } }] : []),
+                ...(sellerIds.length ? [{ ownerId: { [Op.in]: sellerIds } }] : []),
+              ],
+            },
+          })
+        : Promise.resolve([]),
+      productIds.length
+        ? this.products.findAll({ where: { id: { [Op.in]: productIds } } })
+        : Promise.resolve([]),
+      bakiCustomers.length
+        ? this.entries.findAll({
+            where: { bakiCustomerId: { [Op.in]: bakiCustomers.map((c) => c.id) } },
+            order: [["createdAt", "DESC"]],
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const bizById = new Map(bizRows.map((b) => [b.id, b]));
+    const bizByOwner = new Map(
+      bizRows.filter((b) => b.ownerId).map((b) => [b.ownerId as string, b]),
+    );
+    const productById = new Map(productRows.map((p) => [p.id, p]));
+    const entriesByCustomer = new Map<string, BakiEntry[]>();
+    for (const e of entryRows) {
+      const list = entriesByCustomer.get(e.bakiCustomerId) ?? [];
+      list.push(e);
+      entriesByCustomer.set(e.bakiCustomerId, list);
+    }
+
+    const inactiveStatuses = new Set(["rejected", "cancelled", "failed"]);
+    const mappedOrders = buyerOrders.map((o) => {
+      const biz = (o.businessId ? bizById.get(o.businessId) : undefined)
+        ?? (o.sellerId ? bizByOwner.get(o.sellerId) : undefined);
+      const prod = productById.get(o.productId);
+      const unitPrice = Number(o.unitPrice);
+      const totalPrice = Number(o.totalPrice);
+      const listPrice = prod ? Number(prod.retailPrice) : unitPrice;
+      return {
+        id: o.id,
+        productId: o.productId,
+        productName: o.productName,
+        productImageUrl: prod?.images?.[0] ?? null,
+        businessId: biz?.id ?? o.businessId ?? null,
+        businessName: biz?.name ?? "দোকান",
+        sellerId: o.sellerId,
+        quantity: o.quantity,
+        unitPrice,
+        listPrice,
+        totalPrice,
+        paymentMethod: o.paymentMethod,
+        status: o.status,
+        fulfilment: o.fulfilment,
+        deliveryLocation: o.deliveryLocation,
+        createdAt: new Date(o.createdAt).toISOString(),
+      };
     });
-    return {
-      balance: await this.balance(customer.id),
-      entries: entries.map((e) => ({
-        id: e.id, type: e.type, amount: Number(e.amount),
-        balanceAfter: Number(e.balanceAfter), description: e.description,
-        flagged: e.flagged, createdAt: new Date(e.createdAt).toISOString(),
-      })),
+
+    type BizAgg = {
+      id: string;
+      bakiCustomerId: string | null;
+      businessId: string | null;
+      sellerId: string | null;
+      businessName: string;
+      businessLocation: string | null;
+      businessImageUrl: string | null;
+      orderCount: number;
+      totalSpent: number;
+      bakiBalance: number;
+      dueToShop: number;
+      receivableFromShop: number;
+      lastTransactionAt: string | null;
+      entries: Array<{
+        id: string;
+        type: string;
+        amount: number;
+        balanceAfter: number;
+        description: string | null;
+        flagged: boolean;
+        createdAt: string;
+      }>;
     };
+    const bizMap = new Map<string, BizAgg>();
+    const ensureBiz = (businessId: string | null, sellerId: string | null, bakiCustomerId: string | null) => {
+      const biz = (businessId ? bizById.get(businessId) : undefined)
+        ?? (sellerId ? bizByOwner.get(sellerId) : undefined);
+      const key = biz?.id ?? businessId ?? sellerId ?? bakiCustomerId ?? "unknown";
+      let agg = bizMap.get(key);
+      if (!agg) {
+        agg = {
+          id: bakiCustomerId ?? `biz-${key}`,
+          bakiCustomerId,
+          businessId: biz?.id ?? businessId,
+          sellerId: sellerId ?? biz?.ownerId ?? null,
+          businessName: biz?.name ?? "দোকান",
+          businessLocation: biz?.location ?? null,
+          businessImageUrl: biz?.imageUrl ?? null,
+          orderCount: 0,
+          totalSpent: 0,
+          bakiBalance: 0,
+          dueToShop: 0,
+          receivableFromShop: 0,
+          lastTransactionAt: null,
+          entries: [],
+        };
+        bizMap.set(key, agg);
+      } else if (bakiCustomerId && !agg.bakiCustomerId) {
+        agg.bakiCustomerId = bakiCustomerId;
+        agg.id = bakiCustomerId;
+      }
+      return agg;
+    };
+
+    for (const c of bakiCustomers) {
+      const agg = ensureBiz(null, c.sellerId, c.id);
+      const cEntries = entriesByCustomer.get(c.id) ?? [];
+      const balance = cEntries[0] ? Number(cEntries[0].balanceAfter) : 0;
+      agg.bakiBalance += balance;
+      agg.dueToShop = Math.max(0, agg.bakiBalance);
+      agg.receivableFromShop = Math.max(0, -agg.bakiBalance);
+      const mapped = cEntries.map((e) => ({
+        id: e.id,
+        type: e.type,
+        amount: Number(e.amount),
+        balanceAfter: Number(e.balanceAfter),
+        description: e.description,
+        flagged: e.flagged,
+        createdAt: new Date(e.createdAt).toISOString(),
+      }));
+      agg.entries.push(...mapped);
+      const latest = mapped[0]?.createdAt ?? null;
+      if (latest && (!agg.lastTransactionAt || latest > agg.lastTransactionAt)) {
+        agg.lastTransactionAt = latest;
+      }
+    }
+
+    for (const o of mappedOrders) {
+      const agg = ensureBiz(o.businessId, o.sellerId, null);
+      if (!inactiveStatuses.has(o.status)) {
+        agg.orderCount += 1;
+        agg.totalSpent += o.totalPrice;
+      }
+      if (!agg.lastTransactionAt || o.createdAt > agg.lastTransactionAt) {
+        agg.lastTransactionAt = o.createdAt;
+      }
+    }
+
+    const businesses = [...bizMap.values()].sort((a, b) =>
+      (b.lastTransactionAt ?? "").localeCompare(a.lastTransactionAt ?? ""),
+    );
+    const activeOrders = mappedOrders.filter((o) => !inactiveStatuses.has(o.status));
+    const totalDueToShops = businesses.reduce((s, b) => s + b.dueToShop, 0);
+    const totalReceivableFromShops = businesses.reduce((s, b) => s + b.receivableFromShop, 0);
+    const allEntries = businesses
+      .flatMap((b) => b.entries.map((e) => ({ ...e, businessName: b.businessName })))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    return {
+      balance: totalDueToShops - totalReceivableFromShops,
+      summary: {
+        totalOrders: activeOrders.length,
+        totalSpent: activeOrders.reduce((s, o) => s + o.totalPrice, 0),
+        totalDueToShops,
+        totalReceivableFromShops,
+        totalBusinesses: businesses.length,
+      },
+      businesses,
+      orders: mappedOrders,
+      entries: allEntries,
+    };
+  }
+
+  /** ক্রেতার নিজের হিসাব: অর্ডারকৃত পণ্য, ব্যবসা-ভিত্তিক ব্যয়, পাওনা/বাকি ও "ভুল আছে" flag। */
+  async myAccount(user: AuthenticatedUser) {
+    return this.buildMyAccountData(user);
+  }
+
+  async myAccountDetails(user: AuthenticatedUser, id: string) {
+    const data = await this.buildMyAccountData(user);
+    if (id.startsWith("order-")) {
+      const orderId = id.slice("order-".length);
+      const order = data.orders.find((o) => o.id === orderId);
+      if (!order) throw new NotFoundException("অর্ডার পাওয়া যায়নি");
+      const business = data.businesses.find(
+        (b) => (order.businessId && b.businessId === order.businessId)
+          || (order.sellerId && b.sellerId === order.sellerId),
+      ) ?? null;
+      return { kind: "order" as const, order, business };
+    }
+    const business = data.businesses.find((b) => b.id === id || b.businessId === id);
+    if (!business) throw new NotFoundException("হিসাব পাওয়া যায়নি");
+    const orders = data.orders.filter(
+      (o) => (business.businessId && o.businessId === business.businessId)
+        || (business.sellerId && o.sellerId === business.sellerId),
+    );
+    return { kind: "business" as const, business, orders };
   }
 
   async flagEntry(user: AuthenticatedUser, entryId: string) {

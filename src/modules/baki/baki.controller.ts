@@ -32,6 +32,11 @@ export class BakiController {
   @Get("my-account")
   myAccount(@CurrentUser() user: AuthenticatedUser) { return this.baki.myAccount(user); }
 
+  @Get("my-account/:id")
+  myAccountDetails(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+    return this.baki.myAccountDetails(user, id);
+  }
+
   @Post("entries/:id/flag")
   flag(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
     return this.baki.flagEntry(user, id);
