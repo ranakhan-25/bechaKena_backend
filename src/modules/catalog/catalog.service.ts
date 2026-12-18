@@ -549,7 +549,7 @@ export class CatalogService {
   async updateOwnProduct(
     user: AuthenticatedUser, id: string,
     dto: { name?: string; category?: string; description?: string;
-      retailPrice?: number; videoUrl?: string; variants?: string;
+      retailPrice?: number; stockQuantity?: number; videoUrl?: string; variants?: string;
       offerPrice?: number | null; offerPercent?: number;
       offerStartsAt?: string | null; offerEndsAt?: string | null },
     files: ProductFiles = {},
@@ -566,13 +566,18 @@ export class CatalogService {
     if (dto.name?.trim()) patch.name = dto.name.trim();
     if (dto.category) patch.category = dto.category;
     if (dto.description !== undefined) patch.description = dto.description;
-    if (dto.retailPrice !== undefined) {
+    if (dto.retailPrice !== undefined && Number.isFinite(dto.retailPrice)) {
       patch.retailPrice = dto.retailPrice;
       patch.wholesalePrice = dto.retailPrice;
     }
-    if (files.images?.length)
-      patch.images = files.images.map((f) => uploadedFileUrl(this.config, f));
-    const video = uploadedFileUrl(this.config, files.video?.[0]);
+    if (dto.stockQuantity !== undefined && Number.isFinite(dto.stockQuantity)) {
+      patch.stockQuantity = Math.max(0, Math.floor(dto.stockQuantity));
+    }
+    const validImages = (files.images ?? []).filter((f) => f.size > 0);
+    if (validImages.length)
+      patch.images = validImages.map((f) => uploadedFileUrl(this.config, f));
+    const validVideo = files.video?.[0]?.size ? files.video[0] : undefined;
+    const video = uploadedFileUrl(this.config, validVideo);
     if (video || dto.videoUrl !== undefined)
       patch.videoUrl = video ?? (dto.videoUrl?.trim() || null);
     if (dto.offerPrice !== undefined || dto.offerPercent !== undefined) {

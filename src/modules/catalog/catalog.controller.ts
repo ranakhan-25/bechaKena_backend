@@ -140,7 +140,8 @@ export class ProductsController {
   ) {
     return this.catalog.updateOwnProduct(user, id, {
       name: dto.name, category: dto.category, description: dto.description,
-      retailPrice: dto.retailPrice !== undefined ? Number(dto.retailPrice) : undefined,
+      retailPrice: dto.retailPrice !== undefined && dto.retailPrice !== "" ? Number(dto.retailPrice) : undefined,
+      stockQuantity: dto.stockQuantity !== undefined && dto.stockQuantity !== "" ? Number(dto.stockQuantity) : undefined,
       videoUrl: dto.videoUrl, variants: dto.variants,
       offerPrice: dto.offerPrice !== undefined && dto.offerPrice !== ""
         ? Number(dto.offerPrice) : undefined,
