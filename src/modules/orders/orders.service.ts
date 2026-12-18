@@ -49,8 +49,6 @@ export class OrdersService {
   }
 
   async create(user: AuthenticatedUser, dto: CreateOrderDto) {
-    if (user.role !== Role.CUSTOMER)
-      throw new ForbiddenException("শুধু ক্রেতা অর্ডার করতে পারবেন / Only customers can order");
     const phone = normalisePhone(dto.phone);
     if (!phone) throw new BadRequestException("সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)");
     if (dto.fulfilment === "delivery" && !dto.deliveryLocation?.trim())
