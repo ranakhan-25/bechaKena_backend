@@ -18,6 +18,9 @@ async function bootstrap(): Promise<void> {
     app.getHttpAdapter().getInstance().set('trust proxy', 1);
   }
 
+  const express = (await import('express')).default;
+  app.use(express.json({ limit: '50mb' }));
+  app.use(express.urlencoded({ limit: '50mb', extended: true }));
   app.setGlobalPrefix('api/v1');
   app.use(helmet());
   app.use(cookieParser());

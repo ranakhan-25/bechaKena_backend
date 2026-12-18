@@ -28,7 +28,7 @@ export const catalogUploadOptions = {
       cb(null, `${Date.now()}-${randomUUID()}${extname(file.originalname).toLowerCase()}`);
     },
   }),
-  limits: { fileSize: 50 * 1024 * 1024, files: 16 },
+  limits: { fileSize: 250 * 1024 * 1024, files: 20 },
   fileFilter: (_req: unknown, file: Express.Multer.File, cb: (e: Error | null, ok: boolean) => void) => {
     const isVideo = VIDEO_FIELDS.has(file.fieldname);
     const allowed = isVideo ? VIDEO_TYPES : IMAGE_TYPES;
@@ -41,7 +41,7 @@ export const catalogUploadOptions = {
 export function assertImageSizes(files: (Express.Multer.File[] | undefined)[]): void {
   for (const list of files)
     for (const f of list ?? [])
-      if (f.size > 5 * 1024 * 1024) throw new BadRequestException("ছবি সর্বোচ্চ 5MB হতে পারবে");
+      if (f.size > 25 * 1024 * 1024) throw new BadRequestException("ছবি সর্বোচ্চ 25MB হতে পারবে");
 }
 
 /** Max images per পণ্য/ব্যবসা/market (user rule, 2026-12-16). */
