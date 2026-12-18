@@ -17,8 +17,8 @@ export class OrdersController {
     private readonly sslcommerz: SslcommerzService,
   ) {}
 
-  @Post() @Roles(Role.CUSTOMER)
-  @ApiOperation({ summary: "ক্রেতা orders a product (server price/stock, bKash/Nagad manual TrxID)" })
+  @Post()
+  @ApiOperation({ summary: "Any logged-in role orders a product (server price/stock, SSLCommerz/bKash/Nagad)" })
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateOrderDto) {
     return this.orders.create(user, dto);
   }

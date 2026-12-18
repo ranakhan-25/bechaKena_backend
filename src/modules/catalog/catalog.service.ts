@@ -405,14 +405,23 @@ export class CatalogService {
   }
 
   async createProduct(user: AuthenticatedUser, dto: CreateProductDto, files: ProductFiles) {
-    if (user.role !== Role.SHOPKEEPER)
-      throw new ForbiddenException("শুধু ব্যবসায়ী পণ্য যোগ করতে পারবেন");
+    if (user.role !== Role.SHOPKEEPER && user.role !== Role.ADMIN)
+      throw new ForbiddenException("শুধু ব্যবসায়ী বা অ্যাডমিন পণ্য যোগ করতে পারবেন");
     const images = files.images ?? [];
     assertImages(images, `পণ্যের ১ থেকে ${MAX_IMAGES}টি ছবি দিন / Add 1–${MAX_IMAGES} product photos`);
-    const business = await this.ownBusiness(user);
+    let businessId: string | null = null;
+    if (user.role === Role.SHOPKEEPER) {
+      const business = await this.ownBusiness(user);
+      businessId = business.id;
+    } else {
+      const adminBiz = user.shopId
+        ? await this.businesses.findByPk(user.shopId)
+        : await this.businesses.findOne({ where: { ownerId: user.id }, order: [["createdAt", "ASC"]] });
+      businessId = adminBiz?.id ?? null;
+    }
     return this.insertProduct({
       dto, images, video: files.video?.[0],
-      businessId: business.id, ownerId: user.id,
+      businessId, ownerId: user.id,
       creatorId: user.id, creatorRole: user.role, actor: user,
     });
   }

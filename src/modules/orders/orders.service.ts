@@ -218,9 +218,11 @@ export class OrdersService {
   async mine(user: AuthenticatedUser, q: {
     page?: number; perPage?: number; search?: string; status?: string; payment?: string;
   } = {}) {
+    const sellerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
     const where: Record<string, unknown> = user.role === Role.ADMIN ? {}
-      : user.role === Role.CUSTOMER ? { customerId: user.id }
-      : { sellerId: user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id };
+      : (user.role === Role.SHOPKEEPER || user.role === Role.EMPLOYEE)
+        ? { [Op.or as never]: [{ sellerId }, { customerId: user.id }] }
+        : { customerId: user.id };
     if (q.status) where.status = q.status;
     if (q.payment) where.paymentMethod = q.payment;
     if (q.search) where[Op.or as never] = [
@@ -249,9 +251,11 @@ export class OrdersService {
 
   /** Single order details page — same scope as mine(). */
   async details(user: AuthenticatedUser, id: string) {
+    const sellerId = user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id;
     const where: Record<string, unknown> = user.role === Role.ADMIN ? { id }
-      : user.role === Role.CUSTOMER ? { id, customerId: user.id }
-      : { id, sellerId: user.role === Role.EMPLOYEE && user.sellerId ? user.sellerId : user.id };
+      : (user.role === Role.SHOPKEEPER || user.role === Role.EMPLOYEE)
+        ? { id, [Op.or as never]: [{ sellerId }, { customerId: user.id }] }
+        : { id, customerId: user.id };
     const order = await this.orders.findOne({ where });
     if (!order) throw new NotFoundException("অর্ডার পাওয়া যায়নি");
     const [customer, product, business] = await Promise.all([

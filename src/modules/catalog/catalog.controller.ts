@@ -110,7 +110,7 @@ export class ProductsController {
     return this.catalog.publicProduct(id, user);
   }
 
-  @Post() @ApiCookieAuth() @Roles(Role.SHOPKEEPER) @RequirePermission("product.create")
+  @Post() @ApiCookieAuth() @Roles(Role.SHOPKEEPER, Role.ADMIN) @RequirePermission("product.create")
   @ApiConsumes("multipart/form-data")
   @ApiOperation({ summary: "ব্যবসায়ী adds a product (pending publish; admin publishes)" })
   @UseInterceptors(FileFieldsInterceptor([{ name: "images", maxCount: 10 }, { name: "video", maxCount: 1 }], catalogUploadOptions))
